@@ -20,8 +20,8 @@
     .controls {
       display: flex;
       justify-content: space-between;
-      gap: 6px;
-      margin-bottom: 10px;
+      gap: 5px;
+      margin-bottom: 8px;
     }
     button {
       flex: 1;
@@ -36,6 +36,22 @@
     }
     button:hover {
       background: #45475a;
+    }
+    button.loop-a {
+      background: #f9e2af;
+      color: #11111b;
+      border-color: #f9e2af;
+    }
+    button.loop-active {
+      background: #a6e3a1;
+      color: #11111b;
+      border-color: #a6e3a1;
+    }
+    .loop-status {
+      font-size: 11px;
+      color: #a6adc8;
+      margin-bottom: 10px;
+      font-family: monospace;
     }
     .setting-row {
       display: flex;
@@ -141,8 +157,10 @@
     <button id="rewind" title="Rewind">⏪</button>
     <button id="play-pause" title="Play / Pause">⏯️</button>
     <button id="forward" title="Forward">⏩</button>
+    <button id="loop" title="A-B Loop (1: Set A, 2: Set B, 3: Clear)">🔁</button>
     <button id="mute" title="Mute / Unmute">🔇</button>
   </div>
+  <div id="loop-status" class="loop-status">Loop: Off</div>
 
   <div class="setting-row">
     <label for="skip-seconds">Rewind / Forward (sec):</label>
@@ -178,6 +196,11 @@
         <span class="map-value" id="val-forward">CC Ch1 #44 (127)</span>
         <button class="learn-btn" data-learn="forward">Learn</button>
       </div>
+      <div class="map-row" data-action="loop">
+        <span class="map-label">Loop</span>
+        <span class="map-value" id="val-loop">CC Ch1 #45 (127)</span>
+        <button class="learn-btn" data-learn="loop">Learn</button>
+      </div>
     </div>
 
     <label class="checkbox-row">
@@ -185,7 +208,7 @@
       Log MIDI button presses to console
     </label>
 
-    <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–44</button>
+    <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–45</button>
   </div>
 
   <script src="popup.js"></script>

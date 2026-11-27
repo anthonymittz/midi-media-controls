@@ -24,7 +24,16 @@
       "matches": ["https://*/*"]
     }
   ],
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
   "action": {
+    "default_icon": {
+      "16": "icon.svg",
+      "32": "icon.svg",
+      "48": "icon.svg"
+    },
     "default_popup": "popup.html",
     "default_title": "media-midi-controls"
   },

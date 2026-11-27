@@ -2,17 +2,64 @@ const DEFAULT_MAPPINGS = {
   rewind: { status: 0xB0, data1: 43, data2: 127 },
   play: { status: 0xB0, data1: 41, data2: 127 },
   pause: { status: 0xB0, data1: 42, data2: 127 },
-  forward: { status: 0xB0, data1: 44, data2: 127 }
+  forward: { status: 0xB0, data1: 44, data2: 127 },
+  loop: { status: 0xB0, data1: 45, data2: 127 }
 };
 
 let currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
 let learningAction = null;
 
-// Toolbar media buttons (4 buttons)
-const buttons = ["rewind", "play-pause", "forward", "mute"];
+const loopBtn = document.getElementById("loop");
+const loopStatusEl = document.getElementById("loop-status");
+
+function formatTime(sec) {
+  if (typeof sec !== "number" || Number.isNaN(sec)) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+async function refreshLoopStatus() {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id) return;
+
+  try {
+    const [res] = await browser.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        try {
+          const raw = document.documentElement.dataset.mediaMidiLoop;
+          return raw ? JSON.parse(raw) : { state: "off", a: null, b: null };
+        } catch {
+          return { state: "off", a: null, b: null };
+        }
+      }
+    });
+    const loop = res?.result || { state: "off", a: null, b: null };
+
+    loopBtn.classList.remove("loop-a", "loop-active");
+    if (loop.state === "a-set") {
+      loopBtn.classList.add("loop-a");
+      loopStatusEl.textContent = `Loop: A=${formatTime(loop.a)} (press again for B)`;
+    } else if (loop.state === "looping") {
+      loopBtn.classList.add("loop-active");
+      loopStatusEl.textContent = `Looping: ${formatTime(loop.a)} – ${formatTime(loop.b)}`;
+    } else {
+      loopStatusEl.textContent = "Loop: Off";
+    }
+  } catch {
+    loopStatusEl.textContent = "Loop: Off";
+  }
+}
+
+// Toolbar media buttons (5 buttons)
+const buttons = ["rewind", "play-pause", "forward", "loop", "mute"];
 buttons.forEach((id) => {
-  document.getElementById(id).addEventListener("click", () => {
-    browser.runtime.sendMessage({ command: id });
+  document.getElementById(id).addEventListener("click", async () => {
+    await browser.runtime.sendMessage({ command: id });
+    if (id === "loop") {
+      setTimeout(refreshLoopStatus, 50);
+    }
   });
 });
 
@@ -136,9 +183,11 @@ document.getElementById("reset-mappings").addEventListener("click", () => {
 async function loadInitialState() {
   const stored = await browser.storage.local.get(["midiMappings", "skipSeconds", "logMidi"]);
   if (stored.midiMappings) {
-    currentMappings = stored.midiMappings;
+    // Merge with DEFAULT_MAPPINGS so newly added "loop" mapping appears even with existing saved settings
+    currentMappings = { ...DEFAULT_MAPPINGS, ...stored.midiMappings };
   }
   renderMappings();
+  refreshLoopStatus();
 
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
   logMidiToggle.checked = Boolean(stored.logMidi);
@@ -150,7 +199,6 @@ async function loadInitialState() {
     const response = await sendToTab(tab.id, { type: "GET_MIDI_DEVICES" });
     midiSelect.innerHTML = "";
 
-    // Show "Request Page MIDI Access" only if MIDI access has NOT been granted yet
     if (response && response.hasMidiAccess) {
       requestMidiBtn.style.display = "none";
     } else {

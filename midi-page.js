@@ -6,7 +6,8 @@
     rewind: { status: 0xB0, data1: 43, data2: 127 },
     play: { status: 0xB0, data1: 41, data2: 127 },
     pause: { status: 0xB0, data1: 42, data2: 127 },
-    forward: { status: 0xB0, data1: 44, data2: 127 }
+    forward: { status: 0xB0, data1: 44, data2: 127 },
+    loop: { status: 0xB0, data1: 45, data2: 127 }
   };
 
   let midiMappings = { ...DEFAULT_MAPPINGS };
@@ -16,12 +17,65 @@
   let skipSeconds = 5;
   let logMidi = false;
 
+  function getLoopState() {
+    try {
+      const raw = document.documentElement.dataset.mediaMidiLoop;
+      if (raw) return JSON.parse(raw);
+    } catch { }
+    return { state: "off", a: null, b: null };
+  }
+
+  function setLoopState(loop) {
+    window.__mediaMidiLoop = loop;
+    document.documentElement.dataset.mediaMidiLoop = JSON.stringify(loop);
+  }
+
   function executeMediaAction(cmd) {
+    const loop = getLoopState();
+
     document.querySelectorAll("video, audio").forEach((media) => {
-      if (cmd === "play") media.play();
-      else if (cmd === "pause") media.pause();
-      else if (cmd === "rewind") media.currentTime = Math.max(0, media.currentTime - skipSeconds);
-      else if (cmd === "forward") media.currentTime += skipSeconds;
+      if (!media.__midiLoopAttached) {
+        media.__midiLoopAttached = true;
+        media.addEventListener("timeupdate", () => {
+          const current = getLoopState();
+          if (current.state === "looping" && current.a !== null && current.b !== null) {
+            if (media.currentTime >= current.b || media.currentTime < current.a - 0.5) {
+              media.currentTime = current.a;
+            }
+          }
+        });
+      }
+
+      if (cmd === "play") {
+        media.play();
+      } else if (cmd === "pause") {
+        media.pause();
+      } else if (cmd === "rewind") {
+        media.currentTime = Math.max(0, media.currentTime - skipSeconds);
+      } else if (cmd === "forward") {
+        media.currentTime += skipSeconds;
+      } else if (cmd === "loop") {
+        if (loop.state === "off") {
+          loop.a = media.currentTime;
+          loop.b = null;
+          loop.state = "a-set";
+        } else if (loop.state === "a-set") {
+          if (media.currentTime > loop.a + 0.1) {
+            loop.b = media.currentTime;
+            loop.state = "looping";
+            media.currentTime = loop.a;
+          } else {
+            loop.a = null;
+            loop.b = null;
+            loop.state = "off";
+          }
+        } else {
+          loop.a = null;
+          loop.b = null;
+          loop.state = "off";
+        }
+        setLoopState(loop);
+      }
     });
   }
 
@@ -32,7 +86,12 @@
     if (logMidi) {
       const typeNibble = status & 0xF0;
       const ch = (status & 0x0F) + 1;
-      const label = typeNibble === 0xB0 ? `CC Ch${ch} #${data1}` : typeNibble === 0x90 ? `Note Ch${ch} #${data1}` : `0x${status.toString(16)} #${data1}`;
+      const label =
+        typeNibble === 0xB0
+          ? `CC Ch${ch} #${data1}`
+          : typeNibble === 0x90
+            ? `Note Ch${ch} #${data1}`
+            : `0x${status.toString(16)} #${data1}`;
       console.log(`[media-midi-controls] ${label} val=${data2}`);
     }
 
@@ -125,7 +184,7 @@
       bindSelectedInput();
     } else if (event.data.type === "SET_MAPPINGS") {
       if (event.data.mappings && typeof event.data.mappings === "object") {
-        midiMappings = event.data.mappings;
+        midiMappings = { ...DEFAULT_MAPPINGS, ...event.data.mappings };
       }
     } else if (event.data.type === "SET_SKIP_SECONDS") {
       if (Number(event.data.skipSeconds) > 0) {
