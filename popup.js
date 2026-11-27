@@ -167,7 +167,7 @@ async function applyEditedLoopBounds() {
 });
 
 
-function switchTab(target) {
+async function switchTab(target, persist = true) {
   if (target === "loops") {
     tabControlsBtn.classList.remove("active");
     tabLoopsBtn.classList.add("active");
@@ -179,6 +179,10 @@ function switchTab(target) {
     tabControlsBtn.classList.add("active");
     viewLoops.style.display = "none";
     viewControls.style.display = "block";
+  }
+
+  if (persist) {
+    await browser.storage.local.set({ activePopupTab: target });
   }
 }
 
@@ -603,7 +607,8 @@ async function loadInitialState() {
     "skipSeconds",
     "logMidi",
     "midiChannel",
-    "savedLoops"
+    "savedLoops",
+    "activePopupTab"
   ]);
 
   if (stored.midiMappings) {
@@ -618,6 +623,11 @@ async function loadInitialState() {
 
   renderMappings();
   updateLoopCountBadge();
+  
+  if (stored.activePopupTab === "loops") {
+    switchTab("loops", false);
+  }
+
   await refreshLoopStatus();
 
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
