@@ -11,8 +11,30 @@ let learningAction = null;
 let midiBtnMode = "request"; // "request" | "reload"
 let selectedChannel = "any"; // "any" or "1".."16"
 
+let savedLoops = [];
+let activeLoopState = { state: "off", a: null, b: null };
+let currentPageKey = "";
+let loopFilter = "page"; // "page" | "all"
+let loopSearchQuery = "";
+
+const tabControlsBtn = document.getElementById("tab-controls");
+const tabLoopsBtn = document.getElementById("tab-loops");
+const viewControls = document.getElementById("view-controls");
+const viewLoops = document.getElementById("view-loops");
+const loopCountEl = document.getElementById("loop-count");
+
 const loopBtn = document.getElementById("loop");
 const loopStatusEl = document.getElementById("loop-status");
+const saveLoopBtn = document.getElementById("save-loop-btn");
+const saveLoopBtn2 = document.getElementById("save-loop-btn-2");
+const loopsListEl = document.getElementById("loops-list");
+const filterPageBtn = document.getElementById("filter-page");
+const filterAllBtn = document.getElementById("filter-all");
+const loopEditorEl = document.getElementById("loop-editor");
+const loopAInput = document.getElementById("loop-a-input");
+const loopBInput = document.getElementById("loop-b-input");
+const loopSearchInput = document.getElementById("loop-search-input");
+
 const midiSelect = document.getElementById("midi-select");
 const midiChannelSelect = document.getElementById("midi-channel-select");
 const requestMidiBtn = document.getElementById("request-midi-btn");
@@ -20,12 +42,147 @@ const requestMidiBtnText = requestMidiBtn.querySelector("span");
 const skipSecondsInput = document.getElementById("skip-seconds");
 const logMidiToggle = document.getElementById("log-midi-toggle");
 
-function formatTime(sec) {
+// Normalize URL by stripping volatile timestamp parameters (e.g., &t=120s) and hash
+function normalizePageUrl(rawUrl) {
+  if (!rawUrl) return "";
+  try {
+    const u = new URL(rawUrl);
+    u.hash = "";
+    u.searchParams.delete("t");
+    u.searchParams.delete("time_continue");
+    u.searchParams.delete("start");
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+function formatTime(sec, includeMillis = false) {
   if (typeof sec !== "number" || Number.isNaN(sec)) return "0:00";
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60).toString().padStart(2, "0");
-  return `${m}:${s}`;
+  if (!includeMillis) return `${m}:${s}`;
+  const ms = Math.floor((sec % 1) * 100).toString().padStart(2, "0");
+  return `${m}:${s}.${ms}`;
 }
+
+function formatEditableTime(sec) {
+  if (typeof sec !== "number" || Number.isNaN(sec)) return "0:00.000";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, "0");
+  const ms = Math.round((sec % 1) * 1000).toString().padStart(3, "0");
+  return `${m}:${s}.${ms}`;
+}
+
+function parseTimecodeInput(raw) {
+  const str = String(raw || "").trim();
+  if (!str) return null;
+
+  // Support raw seconds (e.g., "42.5" or "120")
+  if (!str.includes(":")) {
+    const num = Number(str);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  }
+
+  // Support mm:ss(.ms) or hh:mm:ss(.ms)
+  const parts = str.split(":").map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+
+  if (parts.length === 2) {
+    return parts.at(0) * 60 + parts.at(1);
+  } else if (parts.length === 3) {
+    return parts.at(0) * 3600 + parts.at(1) * 60 + parts.at(2);
+  }
+  return null;
+}
+
+async function applyEditedLoopBounds() {
+  if (activeLoopState.state !== "looping") return;
+
+  const newA = parseTimecodeInput(loopAInput.value);
+  const newB = parseTimecodeInput(loopBInput.value);
+
+  // Revert invalid inputs or if B <= A
+  if (newA === null || newB === null || newB <= newA + 0.05) {
+    loopAInput.value = formatEditableTime(activeLoopState.a);
+    loopBInput.value = formatEditableTime(activeLoopState.b);
+    return;
+  }
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id) return;
+
+  const aChanged = Math.abs(newA - activeLoopState.a) > 0.0005;
+
+  await browser.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (a, b, jumpToA) => {
+      const nextLoop = { state: "looping", a, b };
+      window.__mediaMidiLoop = nextLoop;
+      document.documentElement.dataset.mediaMidiLoop = JSON.stringify(nextLoop);
+
+      document.querySelectorAll("video, audio").forEach((media) => {
+        if (jumpToA || media.currentTime < a || media.currentTime >= b) {
+          media.currentTime = a;
+        }
+      });
+    },
+    args: [newA, newB, aChanged]
+  });
+
+  await refreshLoopStatus();
+}
+
+[loopAInput, loopBInput].forEach((input) => {
+  input.addEventListener("change", applyEditedLoopBounds);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      input.blur();
+    }
+  });
+
+  input.addEventListener("wheel", async (e) => {
+    if (activeLoopState.state !== "looping") return;
+    e.preventDefault();
+
+    const currentVal = parseTimecodeInput(input.value);
+    if (currentVal === null) return;
+
+    const step = e.shiftKey ? 1.0 : 0.05;
+    const direction = e.deltaY < 0 ? 1 : -1;
+    let nextVal = Math.max(0, Math.round((currentVal + direction * step) * 1000) / 1000);
+
+    if (input === loopAInput) {
+      const currentB = parseTimecodeInput(loopBInput.value) ?? activeLoopState.b;
+      nextVal = Math.min(nextVal, Math.max(0, currentB - 0.05));
+    } else {
+      const currentA = parseTimecodeInput(loopAInput.value) ?? activeLoopState.a;
+      nextVal = Math.max(nextVal, currentA + 0.05);
+    }
+
+    input.value = formatEditableTime(nextVal);
+    await applyEditedLoopBounds();
+  }, { passive: false });
+});
+
+
+function switchTab(target) {
+  if (target === "loops") {
+    tabControlsBtn.classList.remove("active");
+    tabLoopsBtn.classList.add("active");
+    viewControls.style.display = "none";
+    viewLoops.style.display = "block";
+    renderLoopsList();
+  } else {
+    tabLoopsBtn.classList.remove("active");
+    tabControlsBtn.classList.add("active");
+    viewLoops.style.display = "none";
+    viewControls.style.display = "block";
+  }
+}
+
+tabControlsBtn.addEventListener("click", () => switchTab("controls"));
+tabLoopsBtn.addEventListener("click", () => switchTab("loops"));
 
 async function refreshLoopStatus() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -43,23 +200,270 @@ async function refreshLoopStatus() {
         }
       }
     });
-    const loop = res?.result || { state: "off", a: null, b: null };
+    activeLoopState = res?.result || { state: "off", a: null, b: null };
 
     loopBtn.classList.remove("loop-a", "loop-active");
-    if (loop.state === "a-set") {
+    const canSave = activeLoopState.state === "looping" && activeLoopState.a !== null && activeLoopState.b !== null;
+    loopEditorEl.style.display = canSave ? "flex" : "none";
+    if (canSave) {
+      if (document.activeElement !== loopAInput) {
+        loopAInput.value = formatEditableTime(activeLoopState.a);
+      }
+      if (document.activeElement !== loopBInput) {
+        loopBInput.value = formatEditableTime(activeLoopState.b);
+      }
+    }
+    saveLoopBtn.disabled = !canSave;
+    saveLoopBtn2.disabled = !canSave;
+
+    if (activeLoopState.state === "a-set") {
       loopBtn.classList.add("loop-a");
-      loopStatusEl.textContent = `Loop: A=${formatTime(loop.a)} (press again for B)`;
-    } else if (loop.state === "looping") {
+      loopStatusEl.textContent = `Loop: A=${formatTime(activeLoopState.a, true)} (set B)`;
+    } else if (canSave) {
       loopBtn.classList.add("loop-active");
-      loopStatusEl.textContent = `Looping: ${formatTime(loop.a)} – ${formatTime(loop.b)}`;
+      loopStatusEl.textContent = `Loop: ${formatTime(activeLoopState.a, true)}–${formatTime(activeLoopState.b, true)}`;
     } else {
       loopStatusEl.textContent = "Loop: Off";
     }
   } catch {
+    activeLoopState = { state: "off", a: null, b: null };
+    saveLoopBtn.disabled = true;
+    saveLoopBtn2.disabled = true;
     loopStatusEl.textContent = "Loop: Off";
   }
 }
 
+function updateLoopCountBadge() {
+  const pageCount = savedLoops.filter((item) => item.url === currentPageKey).length;
+  loopCountEl.textContent = loopFilter === "page" ? pageCount : savedLoops.length;
+}
+
+async function persistSavedLoops() {
+  await browser.storage.local.set({ savedLoops });
+  updateLoopCountBadge();
+  renderLoopsList();
+}
+
+async function saveCurrentActiveLoop() {
+  if (activeLoopState.state !== "looping" || activeLoopState.a === null || activeLoopState.b === null) return;
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const pageUrl = normalizePageUrl(tab?.url || currentPageKey);
+  const pageTitle = tab?.title || pageUrl;
+  const existingForPage = savedLoops.filter((l) => l.url === pageUrl).length;
+
+  const newLoop = {
+    id: String(Date.now()),
+    url: pageUrl,
+    pageTitle,
+    name: `Loop ${existingForPage + 1} (${formatTime(activeLoopState.a, true)}–${formatTime(activeLoopState.b, true)})`,
+    a: activeLoopState.a, // Full 64-bit float precision
+    b: activeLoopState.b  // Full 64-bit float precision
+  };
+
+  savedLoops.unshift(newLoop);
+  await persistSavedLoops();
+  switchTab("loops");
+}
+
+loopSearchInput.addEventListener("input", (e) => {
+  loopSearchQuery = e.target.value.trim().toLowerCase();
+  renderLoopsList();
+});
+
+saveLoopBtn.addEventListener("click", saveCurrentActiveLoop);
+saveLoopBtn2.addEventListener("click", saveCurrentActiveLoop);
+
+async function activateSavedLoop(loopItem) {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id) return;
+
+  const tabUrl = normalizePageUrl(tab.url);
+  if (loopItem.url && tabUrl !== loopItem.url) {
+    await browser.tabs.update(tab.id, { url: loopItem.url });
+    return;
+  }
+
+  await browser.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (a, b) => {
+      const nextLoop = { state: "looping", a, b };
+      window.__mediaMidiLoop = nextLoop;
+      document.documentElement.dataset.mediaMidiLoop = JSON.stringify(nextLoop);
+
+      document.querySelectorAll("video, audio").forEach((media) => {
+        if (!media.__midiLoopAttached) {
+          media.__midiLoopAttached = true;
+          media.addEventListener("timeupdate", () => {
+            try {
+              const raw = document.documentElement.dataset.mediaMidiLoop;
+              const current = raw ? JSON.parse(raw) : { state: "off" };
+              if (current.state === "looping" && current.a !== null && current.b !== null) {
+                if (media.currentTime >= current.b || media.currentTime < current.a - 0.5) {
+                  media.currentTime = current.a;
+                }
+              }
+            } catch { }
+          });
+        }
+        media.currentTime = a;
+        media.play().catch(() => { });
+      });
+    },
+    args: [loopItem.a, loopItem.b]
+  });
+
+  await refreshLoopStatus();
+  switchTab("controls");
+}
+
+function renderLoopsList() {
+  updateLoopCountBadge();
+  const baseLoops =
+    loopFilter === "page"
+      ? savedLoops.filter((item) => item.url === currentPageKey)
+      : savedLoops;
+
+  const visibleLoops = loopSearchQuery
+    ? baseLoops.filter((item) => (item.name || "").toLowerCase().includes(loopSearchQuery))
+    : baseLoops;
+
+  loopsListEl.innerHTML = "";
+
+  if (visibleLoops.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    if (loopSearchQuery) {
+      empty.textContent = `No loops matching "${loopSearchInput.value.trim()}".`;
+    } else {
+      empty.textContent =
+        loopFilter === "page"
+          ? "No saved loops for this page."
+          : "No saved loops yet.";
+    }
+    loopsListEl.appendChild(empty);
+    return;
+  }
+
+  visibleLoops.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "loop-item";
+
+    const info = document.createElement("div");
+    info.className = "loop-item-info";
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.size = 1;
+    nameInput.className = "loop-name-input";
+    nameInput.value = item.name;
+    nameInput.title = "Click to rename loop";
+    nameInput.addEventListener("change", async () => {
+      const trimmed = nameInput.value.trim();
+      if (trimmed) {
+        item.name = trimmed;
+        await browser.storage.local.set({ savedLoops });
+      } else {
+        nameInput.value = item.name;
+      }
+    });
+
+    const meta = document.createElement("div");
+    meta.className = "loop-meta";
+    const rangeStr = `${formatTime(item.a, true)} → ${formatTime(item.b, true)}`;
+    meta.textContent =
+      loopFilter === "all" && item.pageTitle
+        ? `${rangeStr} · ${item.pageTitle}`
+        : rangeStr;
+    meta.title = `${item.a}s → ${item.b}s\n${item.url}`;
+
+    info.appendChild(nameInput);
+    info.appendChild(meta);
+
+    const actions = document.createElement("div");
+    actions.className = "loop-actions";
+
+    const playBtn = document.createElement("button");
+    playBtn.className = "icon-action-btn";
+    playBtn.title = "Load & play this loop";
+    playBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><polygon points="3,2 14,8 3,14"/></svg>`;
+    playBtn.addEventListener("click", () => activateSavedLoop(item));
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "icon-action-btn";
+    delBtn.title = "Delete loop";
+    delBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>`;
+    delBtn.addEventListener("click", async () => {
+      savedLoops = savedLoops.filter((l) => l.id !== item.id);
+      await persistSavedLoops();
+    });
+
+    actions.appendChild(playBtn);
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    loopsListEl.appendChild(row);
+  });
+}
+
+filterPageBtn.addEventListener("click", () => {
+  loopFilter = "page";
+  filterPageBtn.classList.add("active");
+  filterAllBtn.classList.remove("active");
+  renderLoopsList();
+});
+
+filterAllBtn.addEventListener("click", () => {
+  loopFilter = "all";
+  filterAllBtn.classList.add("active");
+  filterPageBtn.classList.remove("active");
+  renderLoopsList();
+});
+
+// Export JSON backup
+document.getElementById("export-loops-btn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(savedLoops, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `media-midi-loops-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// Import JSON backup
+const importFileInput = document.getElementById("import-loops-file");
+document.getElementById("import-loops-btn").addEventListener("click", () => {
+  browser.tabs.create({ url: browser.runtime.getURL("import.html") });
+  window.close();
+});
+
+importFileInput.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) {
+      const existingIds = new Set(savedLoops.map((l) => l.id));
+      const validImported = parsed.filter(
+        (item) =>
+          item &&
+          typeof item.a === "number" &&
+          typeof item.b === "number" &&
+          typeof item.url === "string" &&
+          !existingIds.has(item.id)
+      );
+      savedLoops = [...validImported, ...savedLoops];
+      await persistSavedLoops();
+    }
+  } catch (err) {
+    console.warn("Invalid loops JSON file:", err);
+  } finally {
+    importFileInput.value = "";
+  }
+});
 const buttons = ["rewind", "play-pause", "forward", "loop", "mute"];
 buttons.forEach((id) => {
   document.getElementById(id).addEventListener("click", async () => {
@@ -190,20 +594,34 @@ document.getElementById("reset-mappings").addEventListener("click", () => {
 });
 
 async function loadInitialState() {
-  const stored = await browser.storage.local.get(["midiMappings", "skipSeconds", "logMidi", "midiChannel"]);
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  currentPageKey = normalizePageUrl(tab?.url || "");
+
+  const stored = await browser.storage.local.get([
+    "midiMappings",
+    "skipSeconds",
+    "logMidi",
+    "midiChannel",
+    "savedLoops"
+  ]);
+
   if (stored.midiMappings) {
     currentMappings = { ...DEFAULT_MAPPINGS, ...stored.midiMappings };
   }
+  if (Array.isArray(stored.savedLoops)) {
+    savedLoops = stored.savedLoops;
+  }
+
   selectedChannel = stored.midiChannel || "any";
   midiChannelSelect.value = selectedChannel;
 
   renderMappings();
-  refreshLoopStatus();
+  updateLoopCountBadge();
+  await refreshLoopStatus();
 
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
   logMidiToggle.checked = stored.logMidi !== undefined ? Boolean(stored.logMidi) : true;
 
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
 
   try {

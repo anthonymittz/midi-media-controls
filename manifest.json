@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "media-midi-controls",
+  "name": "MIDI Media Controls",
   "version": "1.0",
   "description": "Toolbar popup and Web MIDI hardware media controls.",
   "permissions": [
@@ -39,7 +39,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "media-midi-controls@example.com"
+      "id": "mittz.7pbjq6@bumpmail.io"
     }
   }
 }

@@ -17,7 +17,7 @@
   let isLearning = false;
   let deviceDisconnected = false;
   let skipSeconds = 5;
-  let logMidi = true;
+  let logMidi = false;
   let lastLoggedDevicesSignature = "";
 
   function getLoopState() {
