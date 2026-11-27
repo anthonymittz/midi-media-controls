@@ -7,7 +7,8 @@
     play: { status: 0xB0, data1: 41, data2: 127 },
     pause: { status: 0xB0, data1: 42, data2: 127 },
     forward: { status: 0xB0, data1: 44, data2: 127 },
-    loop: { status: 0xB0, data1: 45, data2: 127 }
+    loop: { status: 0xB0, data1: 45, data2: 127 },
+    "hold-play": { status: 0xB0, data1: 46, data2: 127 }
   };
 
   let midiMappings = { ...DEFAULT_MAPPINGS };
@@ -78,6 +79,18 @@
           loop.state = "off";
         }
         setLoopState(loop);
+      } else if (cmd === "hold-play-start") {
+        const startPos =
+          loop.state === "looping" && loop.a !== null ? loop.a : media.currentTime;
+        media.__midiHoldOrigin = startPos;
+        media.currentTime = startPos;
+        media.play();
+      } else if (cmd === "hold-play-release") {
+        if (typeof media.__midiHoldOrigin === "number") {
+          media.pause();
+          media.currentTime = media.__midiHoldOrigin;
+          media.__midiHoldOrigin = null;
+        }
       }
     });
   }
@@ -121,6 +134,25 @@
     for (const [action, binding] of Object.entries(midiMappings)) {
       if (!binding || typeof binding.status !== "number") continue;
       const bindingType = binding.status & 0xF0;
+
+      if (action === "hold-play") {
+        if (bindingType === 0x90) {
+          if (typeNibble === 0x90 && data1 === binding.data1 && data2 > 0) {
+            executeMediaAction("hold-play-start");
+          } else if ((typeNibble === 0x80 || (typeNibble === 0x90 && data2 === 0)) && data1 === binding.data1) {
+            executeMediaAction("hold-play-release");
+          }
+        } else {
+          if (typeNibble === bindingType && data1 === binding.data1) {
+            if (data2 === binding.data2 && data2 > 0) {
+              executeMediaAction("hold-play-start");
+            } else if (data2 === 0) {
+              executeMediaAction("hold-play-release");
+            }
+          }
+        }
+        continue;
+      }
 
       if (typeNibble === 0x90) {
         if (bindingType === 0x90 && data1 === binding.data1 && data2 > 0) {

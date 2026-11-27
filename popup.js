@@ -3,7 +3,8 @@ const DEFAULT_MAPPINGS = {
   play: { status: 0xB0, data1: 41, data2: 127 },
   pause: { status: 0xB0, data1: 42, data2: 127 },
   forward: { status: 0xB0, data1: 44, data2: 127 },
-  loop: { status: 0xB0, data1: 45, data2: 127 }
+  loop: { status: 0xB0, data1: 45, data2: 127 },
+  "hold-play": { status: 0xB0, data1: 46, data2: 127 }
 };
 
 let currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
