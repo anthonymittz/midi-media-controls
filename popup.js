@@ -20,20 +20,22 @@ let loopSearchQuery = "";
 
 const tabControlsBtn = document.getElementById("tab-controls");
 const tabLoopsBtn = document.getElementById("tab-loops");
+const tabMidiBtn = document.getElementById("tab-midi");
 const viewControls = document.getElementById("view-controls");
 const viewLoops = document.getElementById("view-loops");
+const viewMidi = document.getElementById("view-midi");
 const loopCountEl = document.getElementById("loop-count");
 
 const loopBtn = document.getElementById("loop");
 const loopStatusEl = document.getElementById("loop-status");
+const loopEditorEl = document.getElementById("loop-editor");
+const loopAInput = document.getElementById("loop-a-input");
+const loopBInput = document.getElementById("loop-b-input");
 const saveLoopBtn = document.getElementById("save-loop-btn");
 const saveLoopBtn2 = document.getElementById("save-loop-btn-2");
 const loopsListEl = document.getElementById("loops-list");
 const filterPageBtn = document.getElementById("filter-page");
 const filterAllBtn = document.getElementById("filter-all");
-const loopEditorEl = document.getElementById("loop-editor");
-const loopAInput = document.getElementById("loop-a-input");
-const loopBInput = document.getElementById("loop-b-input");
 const loopSearchInput = document.getElementById("loop-search-input");
 
 const midiSelect = document.getElementById("midi-select");
@@ -43,7 +45,6 @@ const requestMidiBtnText = requestMidiBtn.querySelector("span");
 const skipSecondsInput = document.getElementById("skip-seconds");
 const logMidiToggle = document.getElementById("log-midi-toggle");
 
-// Normalize URL by stripping volatile timestamp parameters (e.g., &t=120s) and hash
 function normalizePageUrl(rawUrl) {
   if (!rawUrl) return "";
   try {
@@ -79,13 +80,11 @@ function parseTimecodeInput(raw) {
   const str = String(raw || "").trim();
   if (!str) return null;
 
-  // Support raw seconds (e.g., "42.5" or "120")
   if (!str.includes(":")) {
     const num = Number(str);
     return Number.isFinite(num) && num >= 0 ? num : null;
   }
 
-  // Support mm:ss(.ms) or hh:mm:ss(.ms)
   const parts = str.split(":").map((p) => Number(p));
   if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
 
@@ -97,13 +96,86 @@ function parseTimecodeInput(raw) {
   return null;
 }
 
+async function switchTab(target, persist = true) {
+  const validTarget = target === "loops" || target === "midi" ? target : "controls";
+
+  tabControlsBtn.classList.toggle("active", validTarget === "controls");
+  tabLoopsBtn.classList.toggle("active", validTarget === "loops");
+  tabMidiBtn.classList.toggle("active", validTarget === "midi");
+
+  viewControls.style.display = validTarget === "controls" ? "block" : "none";
+  viewLoops.style.display = validTarget === "loops" ? "block" : "none";
+  viewMidi.style.display = validTarget === "midi" ? "block" : "none";
+
+  if (validTarget === "loops") {
+    renderLoopsList();
+  }
+
+  if (persist) {
+    await browser.storage.local.set({ activePopupTab: validTarget });
+  }
+}
+
+tabControlsBtn.addEventListener("click", () => switchTab("controls"));
+tabLoopsBtn.addEventListener("click", () => switchTab("loops"));
+tabMidiBtn.addEventListener("click", () => switchTab("midi"));
+async function refreshLoopStatus() {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id) return;
+
+  try {
+    const [res] = await browser.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        try {
+          const raw = document.documentElement.dataset.mediaMidiLoop;
+          return raw ? JSON.parse(raw) : { state: "off", a: null, b: null };
+        } catch {
+          return { state: "off", a: null, b: null };
+        }
+      }
+    });
+    activeLoopState = res?.result || { state: "off", a: null, b: null };
+
+    loopBtn.classList.remove("loop-a", "loop-active");
+    const canSave = activeLoopState.state === "looping" && activeLoopState.a !== null && activeLoopState.b !== null;
+    saveLoopBtn.disabled = !canSave;
+    saveLoopBtn2.disabled = !canSave;
+
+    loopEditorEl.style.display = canSave ? "flex" : "none";
+    if (canSave) {
+      if (document.activeElement !== loopAInput) {
+        loopAInput.value = formatEditableTime(activeLoopState.a);
+      }
+      if (document.activeElement !== loopBInput) {
+        loopBInput.value = formatEditableTime(activeLoopState.b);
+      }
+    }
+
+    if (activeLoopState.state === "a-set") {
+      loopBtn.classList.add("loop-a");
+      loopStatusEl.textContent = `Loop: A=${formatTime(activeLoopState.a, true)} (set B)`;
+    } else if (canSave) {
+      loopBtn.classList.add("loop-active");
+      loopStatusEl.textContent = `Loop: ${formatTime(activeLoopState.a, true)}–${formatTime(activeLoopState.b, true)}`;
+    } else {
+      loopStatusEl.textContent = "Loop: Off";
+    }
+  } catch {
+    activeLoopState = { state: "off", a: null, b: null };
+    saveLoopBtn.disabled = true;
+    saveLoopBtn2.disabled = true;
+    loopEditorEl.style.display = "none";
+    loopStatusEl.textContent = "Loop: Off";
+  }
+}
+
 async function applyEditedLoopBounds() {
   if (activeLoopState.state !== "looping") return;
 
   const newA = parseTimecodeInput(loopAInput.value);
   const newB = parseTimecodeInput(loopBInput.value);
 
-  // Revert invalid inputs or if B <= A
   if (newA === null || newB === null || newB <= newA + 0.05) {
     loopAInput.value = formatEditableTime(activeLoopState.a);
     loopBInput.value = formatEditableTime(activeLoopState.b);
@@ -165,82 +237,8 @@ async function applyEditedLoopBounds() {
     await applyEditedLoopBounds();
   }, { passive: false });
 });
-
-
-async function switchTab(target, persist = true) {
-  if (target === "loops") {
-    tabControlsBtn.classList.remove("active");
-    tabLoopsBtn.classList.add("active");
-    viewControls.style.display = "none";
-    viewLoops.style.display = "block";
-    renderLoopsList();
-  } else {
-    tabLoopsBtn.classList.remove("active");
-    tabControlsBtn.classList.add("active");
-    viewLoops.style.display = "none";
-    viewControls.style.display = "block";
-  }
-
-  if (persist) {
-    await browser.storage.local.set({ activePopupTab: target });
-  }
-}
-
-tabControlsBtn.addEventListener("click", () => switchTab("controls"));
-tabLoopsBtn.addEventListener("click", () => switchTab("loops"));
-
-async function refreshLoopStatus() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.id) return;
-
-  try {
-    const [res] = await browser.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => {
-        try {
-          const raw = document.documentElement.dataset.mediaMidiLoop;
-          return raw ? JSON.parse(raw) : { state: "off", a: null, b: null };
-        } catch {
-          return { state: "off", a: null, b: null };
-        }
-      }
-    });
-    activeLoopState = res?.result || { state: "off", a: null, b: null };
-
-    loopBtn.classList.remove("loop-a", "loop-active");
-    const canSave = activeLoopState.state === "looping" && activeLoopState.a !== null && activeLoopState.b !== null;
-    loopEditorEl.style.display = canSave ? "flex" : "none";
-    if (canSave) {
-      if (document.activeElement !== loopAInput) {
-        loopAInput.value = formatEditableTime(activeLoopState.a);
-      }
-      if (document.activeElement !== loopBInput) {
-        loopBInput.value = formatEditableTime(activeLoopState.b);
-      }
-    }
-    saveLoopBtn.disabled = !canSave;
-    saveLoopBtn2.disabled = !canSave;
-
-    if (activeLoopState.state === "a-set") {
-      loopBtn.classList.add("loop-a");
-      loopStatusEl.textContent = `Loop: A=${formatTime(activeLoopState.a, true)} (set B)`;
-    } else if (canSave) {
-      loopBtn.classList.add("loop-active");
-      loopStatusEl.textContent = `Loop: ${formatTime(activeLoopState.a, true)}–${formatTime(activeLoopState.b, true)}`;
-    } else {
-      loopStatusEl.textContent = "Loop: Off";
-    }
-  } catch {
-    activeLoopState = { state: "off", a: null, b: null };
-    saveLoopBtn.disabled = true;
-    saveLoopBtn2.disabled = true;
-    loopStatusEl.textContent = "Loop: Off";
-  }
-}
-
 function updateLoopCountBadge() {
-  const pageCount = savedLoops.filter((item) => item.url === currentPageKey).length;
-  loopCountEl.textContent = loopFilter === "page" ? pageCount : savedLoops.length;
+  loopCountEl.textContent = savedLoops.length;
 }
 
 async function persistSavedLoops() {
@@ -254,27 +252,20 @@ async function saveCurrentActiveLoop() {
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   const pageUrl = normalizePageUrl(tab?.url || currentPageKey);
-  const pageTitle = tab?.title || pageUrl;
   const existingForPage = savedLoops.filter((l) => l.url === pageUrl).length;
 
   const newLoop = {
     id: String(Date.now()),
     url: pageUrl,
-    pageTitle,
     name: `Loop ${existingForPage + 1} (${formatTime(activeLoopState.a, true)}–${formatTime(activeLoopState.b, true)})`,
-    a: activeLoopState.a, // Full 64-bit float precision
-    b: activeLoopState.b  // Full 64-bit float precision
+    a: activeLoopState.a,
+    b: activeLoopState.b
   };
 
   savedLoops.unshift(newLoop);
   await persistSavedLoops();
   switchTab("loops");
 }
-
-loopSearchInput.addEventListener("input", (e) => {
-  loopSearchQuery = e.target.value.trim().toLowerCase();
-  renderLoopsList();
-});
 
 saveLoopBtn.addEventListener("click", saveCurrentActiveLoop);
 saveLoopBtn2.addEventListener("click", saveCurrentActiveLoop);
@@ -377,8 +368,8 @@ function renderLoopsList() {
     meta.className = "loop-meta";
     const rangeStr = `${formatTime(item.a, true)} → ${formatTime(item.b, true)}`;
     meta.textContent =
-      loopFilter === "all" && item.pageTitle
-        ? `${rangeStr} · ${item.pageTitle}`
+      loopFilter === "all" && item.url
+        ? `${rangeStr} · ${item.url}`
         : rangeStr;
     meta.title = `${item.a}s → ${item.b}s\n${item.url}`;
 
@@ -426,7 +417,11 @@ filterAllBtn.addEventListener("click", () => {
   renderLoopsList();
 });
 
-// Export JSON backup
+loopSearchInput.addEventListener("input", (e) => {
+  loopSearchQuery = e.target.value.trim().toLowerCase();
+  renderLoopsList();
+});
+
 document.getElementById("export-loops-btn").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(savedLoops, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -437,37 +432,9 @@ document.getElementById("export-loops-btn").addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-// Import JSON backup
-const importFileInput = document.getElementById("import-loops-file");
 document.getElementById("import-loops-btn").addEventListener("click", () => {
   browser.tabs.create({ url: browser.runtime.getURL("import.html") });
   window.close();
-});
-
-importFileInput.addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) {
-      const existingIds = new Set(savedLoops.map((l) => l.id));
-      const validImported = parsed.filter(
-        (item) =>
-          item &&
-          typeof item.a === "number" &&
-          typeof item.b === "number" &&
-          typeof item.url === "string" &&
-          !existingIds.has(item.id)
-      );
-      savedLoops = [...validImported, ...savedLoops];
-      await persistSavedLoops();
-    }
-  } catch (err) {
-    console.warn("Invalid loops JSON file:", err);
-  } finally {
-    importFileInput.value = "";
-  }
 });
 const buttons = ["rewind", "play-pause", "forward", "loop", "mute"];
 buttons.forEach((id) => {
@@ -623,15 +590,14 @@ async function loadInitialState() {
 
   renderMappings();
   updateLoopCountBadge();
-  
-  if (stored.activePopupTab === "loops") {
-    switchTab("loops", false);
-  }
-
   await refreshLoopStatus();
 
+  if (stored.activePopupTab) {
+    switchTab(stored.activePopupTab, false);
+  }
+
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
-  logMidiToggle.checked = stored.logMidi !== undefined ? Boolean(stored.logMidi) : true;
+  logMidiToggle.checked = Boolean(stored.logMidi);
 
   if (!tab || !tab.id) return;
 
