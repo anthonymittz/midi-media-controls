@@ -1,0 +1,2 @@
+• Add a visual flash/indicator in the popup when a MIDI CC signal is received
+• Target a specific pinned/background media tab (selectable for a dropdown) so your MIDI controller works even while you're working in another tab or window

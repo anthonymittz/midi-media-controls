@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      width: 280px;
+      padding: 12px;
+      font-family: system-ui, sans-serif;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      text-align: center;
+      margin: 0;
+    }
+    h3 {
+      margin: 0 0 12px 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    button {
+      flex: 1;
+      padding: 8px 2px;
+      cursor: pointer;
+      background: #313244;
+      color: #fff;
+      border: 1px solid #45475a;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button:hover {
+      background: #45475a;
+    }
+    .midi-section {
+      text-align: left;
+      border-top: 1px solid #313244;
+      padding-top: 10px;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      color: #a6adc8;
+      margin-bottom: 4px;
+    }
+    select {
+      width: 100%;
+      padding: 6px;
+      background: #313244;
+      color: #cdd6f4;
+      border: 1px solid #45475a;
+      border-radius: 6px;
+      font-size: 12px;
+      outline: none;
+      margin-bottom: 10px;
+    }
+    select:focus {
+      border-color: #89b4fa;
+    }
+    .map-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .map-label {
+      width: 58px;
+      font-weight: 600;
+    }
+    .map-value {
+      flex: 1;
+      background: #181825;
+      border: 1px solid #313244;
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #a6e3a1;
+      text-align: center;
+    }
+    .learn-btn {
+      flex: 0 0 56px;
+      padding: 4px 6px;
+      font-size: 11px;
+    }
+    .learn-btn.listening {
+      background: #f38ba8;
+      color: #11111b;
+      border-color: #f38ba8;
+    }
+    .reset-btn {
+      width: 100%;
+      margin-top: 6px;
+      padding: 5px;
+      font-size: 11px;
+      color: #a6adc8;
+    }
+  </style>
+</head>
+<body>
+  <h3>media-midi-controls</h3>
+  <div class="controls">
+    <button id="rewind" title="Rewind 10s">⏪</button>
+    <button id="rewind-5" title="Rewind 5s">-5s</button>
+    <button id="play-pause" title="Play / Pause">⏯️</button>
+    <button id="forward-5" title="Forward 5s">+5s</button>
+    <button id="forward" title="Forward 10s">⏩</button>
+    <button id="mute" title="Mute / Unmute">🔇</button>
+  </div>
+
+  <div class="midi-section">
+    <button id="request-midi-btn" style="width: 100%; margin-bottom: 8px;">🎹 Request Page MIDI Access</button>
+    <label for="midi-select">MIDI Input Device:</label>
+    <select id="midi-select">
+      <option value="">Loading devices...</option>
+    </select>
+
+    <label>MIDI Button Mappings:</label>
+    <div id="midi-mappings">
+      <div class="map-row" data-action="rewind">
+        <span class="map-label">Rewind</span>
+        <span class="map-value" id="val-rewind">CC Ch1 #43 (127)</span>
+        <button class="learn-btn" data-learn="rewind">Learn</button>
+      </div>
+      <div class="map-row" data-action="play">
+        <span class="map-label">Play</span>
+        <span class="map-value" id="val-play">CC Ch1 #41 (127)</span>
+        <button class="learn-btn" data-learn="play">Learn</button>
+      </div>
+      <div class="map-row" data-action="pause">
+        <span class="map-label">Pause</span>
+        <span class="map-value" id="val-pause">CC Ch1 #42 (127)</span>
+        <button class="learn-btn" data-learn="pause">Learn</button>
+      </div>
+      <div class="map-row" data-action="forward">
+        <span class="map-label">Forward</span>
+        <span class="map-value" id="val-forward">CC Ch1 #44 (127)</span>
+        <button class="learn-btn" data-learn="forward">Learn</button>
+      </div>
+    </div>
+    <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–44</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

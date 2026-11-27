@@ -1,0 +1,107 @@
+if (!window.__mediaMidiContentLoaded) {
+  window.__mediaMidiContentLoaded = true;
+
+  const script = document.createElement("script");
+  script.src = browser.runtime.getURL("midi-page.js");
+  (document.head || document.documentElement).appendChild(script);
+  script.onload = () => script.remove();
+
+  let latestDevices = [];
+  let currentSelectedId = "";
+
+  browser.storage.local.get(["selectedDeviceId", "midiMappings"]).then((stored) => {
+    if (stored.selectedDeviceId) {
+      currentSelectedId = stored.selectedDeviceId;
+      window.postMessage(
+        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+        "*"
+      );
+    }
+    if (stored.midiMappings) {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+        "*"
+      );
+    }
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || event.data?.source !== "media-midi-page") return;
+
+    if (event.data.type === "DEVICES_UPDATED") {
+      latestDevices = event.data.devices;
+      currentSelectedId = event.data.selectedDeviceId;
+      browser.storage.local.set({ selectedDeviceId: currentSelectedId });
+    } else if (event.data.type === "MIDI_LEARN_CAPTURED") {
+      browser.runtime.sendMessage({
+        type: "MIDI_LEARN_CAPTURED",
+        binding: event.data.binding
+      }).catch(() => { });
+    }
+  });
+
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === "GET_MIDI_DEVICES") {
+      window.postMessage(
+        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+        "*"
+      );
+      sendResponse({ devices: latestDevices, selectedDeviceId: currentSelectedId });
+      return true;
+    } else if (message.type === "SET_MIDI_DEVICE") {
+      currentSelectedId = message.deviceId;
+      browser.storage.local.set({ selectedDeviceId: currentSelectedId });
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_DEVICE", deviceId: currentSelectedId },
+        "*"
+      );
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "SET_MIDI_MAPPINGS") {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: message.mappings },
+        "*"
+      );
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "START_MIDI_LEARN") {
+      window.postMessage({ source: "media-midi-content", type: "START_LEARN" }, "*");
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "CANCEL_MIDI_LEARN") {
+      window.postMessage({ source: "media-midi-content", type: "CANCEL_LEARN" }, "*");
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "SHOW_MIDI_PROMPT_BUTTON") {
+      if (document.getElementById("midi-enable-overlay")) return;
+
+      const btn = document.createElement("button");
+      btn.id = "midi-enable-overlay";
+      btn.textContent = "🎹 Click here to allow Web MIDI on this site";
+      Object.assign(btn.style, {
+        position: "fixed",
+        top: "16px",
+        right: "16px",
+        zIndex: "999999",
+        padding: "12px 18px",
+        background: "#1e1e2e",
+        color: "#cdd6f4",
+        border: "2px solid #89b4fa",
+        borderRadius: "8px",
+        fontSize: "14px",
+        fontWeight: "600",
+        cursor: "pointer",
+        boxShadow: "0 4px 12px rgba(0,0,0,0.4)"
+      });
+
+      btn.addEventListener("click", () => {
+        window.postMessage({ source: "media-midi-content", type: "REQUEST_MIDI" }, "*");
+        btn.remove();
+      });
+
+      document.body.appendChild(btn);
+      sendResponse({ ok: true });
+      return true;
+    }
+  });
+}

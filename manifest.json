@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "media-midi-controls",
+  "version": "1.0",
+  "description": "Toolbar popup and Web MIDI hardware media controls.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["midi-content.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["midi-page.js"],
+      "matches": ["https://*/*"]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "media-midi-controls"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "media-midi-controls@example.com"
+    }
+  }
+}
