@@ -9,9 +9,10 @@ if (!window.__mediaMidiContentLoaded) {
   let latestDevices = [];
   let currentSelectedId = "";
   let hasMidiAccess = false;
+  let deviceDisconnected = false;
 
   browser.storage.local
-    .get(["selectedDeviceId", "midiMappings", "skipSeconds", "logMidi"])
+    .get(["selectedDeviceId", "midiMappings", "skipSeconds", "logMidi", "midiChannel"])
     .then((stored) => {
       if (stored.selectedDeviceId) {
         currentSelectedId = stored.selectedDeviceId;
@@ -32,12 +33,15 @@ if (!window.__mediaMidiContentLoaded) {
           "*"
         );
       }
-      if (typeof stored.logMidi === "boolean") {
-        window.postMessage(
-          { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: stored.logMidi },
-          "*"
-        );
-      }
+      const shouldLog = stored.logMidi !== undefined ? Boolean(stored.logMidi) : true;
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: shouldLog },
+        "*"
+      );
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
+        "*"
+      );
     });
 
   window.addEventListener("message", (event) => {
@@ -47,6 +51,7 @@ if (!window.__mediaMidiContentLoaded) {
       latestDevices = event.data.devices;
       currentSelectedId = event.data.selectedDeviceId;
       hasMidiAccess = Boolean(event.data.hasMidiAccess);
+      deviceDisconnected = Boolean(event.data.deviceDisconnected);
       browser.storage.local.set({ selectedDeviceId: currentSelectedId });
     } else if (event.data.type === "MIDI_LEARN_CAPTURED") {
       browser.runtime.sendMessage({
@@ -62,13 +67,25 @@ if (!window.__mediaMidiContentLoaded) {
         { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
         "*"
       );
-      sendResponse({ devices: latestDevices, selectedDeviceId: currentSelectedId, hasMidiAccess });
+      sendResponse({
+        devices: latestDevices,
+        selectedDeviceId: currentSelectedId,
+        hasMidiAccess,
+        deviceDisconnected
+      });
       return true;
     } else if (message.type === "SET_MIDI_DEVICE") {
       currentSelectedId = message.deviceId;
       browser.storage.local.set({ selectedDeviceId: currentSelectedId });
       window.postMessage(
         { source: "media-midi-content", type: "SET_DEVICE", deviceId: currentSelectedId },
+        "*"
+      );
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "SET_MIDI_CHANNEL") {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: message.channel },
         "*"
       );
       sendResponse({ ok: true });
@@ -107,18 +124,18 @@ if (!window.__mediaMidiContentLoaded) {
 
       const btn = document.createElement("button");
       btn.id = "midi-enable-overlay";
-      btn.textContent = "🎹 Click here to allow Web MIDI on this site";
+      btn.textContent = "Click here to allow Web MIDI on this site";
       Object.assign(btn.style, {
         position: "fixed",
         top: "16px",
         right: "16px",
         zIndex: "999999",
         padding: "12px 18px",
-        background: "#1e1e2e",
-        color: "#cdd6f4",
-        border: "2px solid #89b4fa",
-        borderRadius: "8px",
-        fontSize: "14px",
+        background: "#1e1e1e",
+        color: "#ffffff",
+        border: "1px solid #666666",
+        borderRadius: "3px",
+        fontSize: "13px",
         fontWeight: "600",
         cursor: "pointer",
         boxShadow: "0 4px 12px rgba(0,0,0,0.4)"

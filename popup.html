@@ -7,15 +7,18 @@
       width: 280px;
       padding: 12px;
       font-family: system-ui, sans-serif;
-      background: #1e1e2e;
-      color: #cdd6f4;
+      background: #1e1e1e;
+      color: #e0e0e0;
       text-align: center;
       margin: 0;
     }
     h3 {
       margin: 0 0 12px 0;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 600;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: #cccccc;
     }
     .controls {
       display: flex;
@@ -25,31 +28,41 @@
     }
     button {
       flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       padding: 8px 4px;
       cursor: pointer;
-      background: #313244;
-      color: #fff;
-      border: 1px solid #45475a;
-      border-radius: 6px;
-      font-size: 13px;
+      background: #2b2b2b;
+      color: #ffffff;
+      border: 1px solid #444444;
+      border-radius: 3px;
+      font-size: 12px;
       font-weight: 600;
     }
     button:hover {
-      background: #45475a;
+      background: #3a3a3a;
+      border-color: #666666;
+    }
+    button svg {
+      width: 15px;
+      height: 15px;
+      display: block;
     }
     button.loop-a {
       background: #f9e2af;
-      color: #11111b;
+      color: #111111;
       border-color: #f9e2af;
     }
     button.loop-active {
       background: #a6e3a1;
-      color: #11111b;
+      color: #111111;
       border-color: #a6e3a1;
     }
     .loop-status {
       font-size: 11px;
-      color: #a6adc8;
+      color: #999999;
       margin-bottom: 10px;
       font-family: monospace;
     }
@@ -59,46 +72,54 @@
       justify-content: space-between;
       margin-bottom: 10px;
       font-size: 12px;
-      color: #cdd6f4;
+      color: #cccccc;
     }
     .setting-row input[type="number"] {
-      width: 64px;
+      width: 54px;
       padding: 4px 6px;
-      background: #313244;
-      color: #cdd6f4;
-      border: 1px solid #45475a;
-      border-radius: 6px;
+      background: #2b2b2b;
+      color: #ffffff;
+      border: 1px solid #444444;
+      border-radius: 3px;
       font-size: 12px;
-      text-align: right;
+      font-family: monospace;
+      text-align: center;
       outline: none;
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    .setting-row input[type="number"]::-webkit-inner-spin-button,
+    .setting-row input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
     }
     .setting-row input[type="number"]:focus {
-      border-color: #89b4fa;
+      border-color: #888888;
     }
     .midi-section {
       text-align: left;
-      border-top: 1px solid #313244;
+      border-top: 1px solid #333333;
       padding-top: 10px;
     }
     label.field-label {
       display: block;
       font-size: 11px;
-      color: #a6adc8;
+      color: #999999;
       margin-bottom: 4px;
     }
     select {
       width: 100%;
       padding: 6px;
-      background: #313244;
-      color: #cdd6f4;
-      border: 1px solid #45475a;
-      border-radius: 6px;
+      background: #2b2b2b;
+      color: #ffffff;
+      border: 1px solid #444444;
+      border-radius: 3px;
       font-size: 12px;
       outline: none;
       margin-bottom: 10px;
     }
     select:focus {
-      border-color: #89b4fa;
+      border-color: #888888;
     }
     .map-row {
       display: flex;
@@ -111,27 +132,32 @@
     .map-label {
       width: 58px;
       font-weight: 600;
+      color: #cccccc;
     }
     .map-value {
       flex: 1;
-      background: #181825;
-      border: 1px solid #313244;
-      border-radius: 4px;
+      background: #161616;
+      border: 1px solid #333333;
+      border-radius: 3px;
       padding: 4px 6px;
       font-family: monospace;
       font-size: 11px;
-      color: #a6e3a1;
+      color: #e0e0e0;
       text-align: center;
     }
     .learn-btn {
-      flex: 0 0 56px;
-      padding: 4px 6px;
-      font-size: 11px;
+      flex: 0 0 28px;
+      height: 24px;
+      padding: 0;
+    }
+    .learn-btn svg {
+      width: 13px;
+      height: 13px;
     }
     .learn-btn.listening {
-      background: #f38ba8;
-      color: #11111b;
-      border-color: #f38ba8;
+      background: #ffffff;
+      color: #111111;
+      border-color: #ffffff;
     }
     .checkbox-row {
       display: flex;
@@ -139,7 +165,7 @@
       gap: 6px;
       margin-top: 8px;
       font-size: 11px;
-      color: #a6adc8;
+      color: #999999;
       cursor: pointer;
     }
     .reset-btn {
@@ -147,18 +173,49 @@
       margin-top: 8px;
       padding: 5px;
       font-size: 11px;
-      color: #a6adc8;
+      color: #999999;
     }
   </style>
 </head>
 <body>
   <h3>media-midi-controls</h3>
   <div class="controls">
-    <button id="rewind" title="Rewind">⏪</button>
-    <button id="play-pause" title="Play / Pause">⏯️</button>
-    <button id="forward" title="Forward">⏩</button>
-    <button id="loop" title="A-B Loop (1: Set A, 2: Set B, 3: Clear)">🔁</button>
-    <button id="mute" title="Mute / Unmute">🔇</button>
+    <button id="rewind" title="Rewind">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <polygon points="8,3 1,8 8,13"/>
+        <polygon points="15,3 8,8 15,13"/>
+      </svg>
+    </button>
+
+    <button id="play-pause" title="Play / Pause">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <polygon points="1,3 8,8 1,13"/>
+        <rect x="10" y="3" width="2" height="10"/>
+        <rect x="13.5" y="3" width="2" height="10"/>
+      </svg>
+    </button>
+
+    <button id="forward" title="Forward">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <polygon points="1,3 8,8 1,13"/>
+        <polygon points="8,3 15,8 8,13"/>
+      </svg>
+    </button>
+
+    <button id="loop" title="A-B Loop (1: Set A, 2: Set B, 3: Clear)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+        <polyline points="11,4 2,4 2,12 14,12 14,7"/>
+        <polygon points="10.5,1.8 14.5,4 10.5,6.2" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+
+    <button id="mute" title="Mute / Unmute">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <polygon points="1,5.5 4.5,5.5 8.5,2.5 8.5,13.5 4.5,10.5 1,10.5"/>
+        <line x1="11" y1="5.5" x2="15" y2="10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+        <line x1="15" y1="5.5" x2="11" y2="10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+      </svg>
+    </button>
   </div>
   <div id="loop-status" class="loop-status">Loop: Off</div>
 
@@ -168,43 +225,104 @@
   </div>
 
   <div class="midi-section">
-    <button id="request-midi-btn" style="width: 100%; margin-bottom: 8px; display: none;">🎹 Request Page MIDI Access</button>
+    <button id="request-midi-btn" style="width: 100%; margin-bottom: 8px; display: none;">
+      <div style="display: flex; flex-direction: row; gap: 1rem; align-items: center; justify-content: center;">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.5"/>
+          <circle cx="4.5" cy="8.5" r="0.8" fill="currentColor" stroke="none"/>
+          <circle cx="5.7" cy="5.7" r="0.8" fill="currentColor" stroke="none"/>
+          <circle cx="8" cy="4.5" r="0.8" fill="currentColor" stroke="none"/>
+          <circle cx="10.3" cy="5.7" r="0.8" fill="currentColor" stroke="none"/>
+          <circle cx="11.5" cy="8.5" r="0.8" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>Request Page MIDI Access</span>
+      </div>
+    </button>
+
     <label class="field-label" for="midi-select">MIDI Input Device:</label>
     <select id="midi-select">
       <option value="">Loading devices...</option>
     </select>
 
+    <div class="setting-row" style="margin-bottom: 10px;">
+      <label for="midi-channel-select" style="color: #999999; font-size: 11px;">MIDI Channel:</label>
+      <select id="midi-channel-select" style="width: 130px; margin-bottom: 0; padding: 4px 6px;">
+        <option value="any" selected>Any (Omni)</option>
+        <option value="1">Channel 1</option>
+        <option value="2">Channel 2</option>
+        <option value="3">Channel 3</option>
+        <option value="4">Channel 4</option>
+        <option value="5">Channel 5</option>
+        <option value="6">Channel 6</option>
+        <option value="7">Channel 7</option>
+        <option value="8">Channel 8</option>
+        <option value="9">Channel 9</option>
+        <option value="10">Channel 10</option>
+        <option value="11">Channel 11</option>
+        <option value="12">Channel 12</option>
+        <option value="13">Channel 13</option>
+        <option value="14">Channel 14</option>
+        <option value="15">Channel 15</option>
+        <option value="16">Channel 16</option>
+      </select>
+    </div>
+
     <label class="field-label">MIDI Button Mappings:</label>
     <div id="midi-mappings">
       <div class="map-row" data-action="rewind">
         <span class="map-label">Rewind</span>
-        <span class="map-value" id="val-rewind">CC Ch1 #43 (127)</span>
-        <button class="learn-btn" data-learn="rewind">Learn</button>
+        <span class="map-value" id="val-rewind">CC #43 (127)</span>
+        <button class="learn-btn" data-learn="rewind" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
       <div class="map-row" data-action="play">
         <span class="map-label">Play</span>
-        <span class="map-value" id="val-play">CC Ch1 #41 (127)</span>
-        <button class="learn-btn" data-learn="play">Learn</button>
+        <span class="map-value" id="val-play">CC #41 (127)</span>
+        <button class="learn-btn" data-learn="play" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
       <div class="map-row" data-action="pause">
         <span class="map-label">Pause</span>
-        <span class="map-value" id="val-pause">CC Ch1 #42 (127)</span>
-        <button class="learn-btn" data-learn="pause">Learn</button>
+        <span class="map-value" id="val-pause">CC #42 (127)</span>
+        <button class="learn-btn" data-learn="pause" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
       <div class="map-row" data-action="forward">
         <span class="map-label">Forward</span>
-        <span class="map-value" id="val-forward">CC Ch1 #44 (127)</span>
-        <button class="learn-btn" data-learn="forward">Learn</button>
+        <span class="map-value" id="val-forward">CC #44 (127)</span>
+        <button class="learn-btn" data-learn="forward" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
       <div class="map-row" data-action="loop">
         <span class="map-label">Loop</span>
-        <span class="map-value" id="val-loop">CC Ch1 #45 (127)</span>
-        <button class="learn-btn" data-learn="loop">Learn</button>
+        <span class="map-value" id="val-loop">CC #45 (127)</span>
+        <button class="learn-btn" data-learn="loop" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
     </div>
 
     <label class="checkbox-row">
-      <input type="checkbox" id="log-midi-toggle">
+      <input type="checkbox" id="log-midi-toggle" checked>
       Log MIDI button presses to console
     </label>
 

@@ -13,9 +13,12 @@
   let midiMappings = { ...DEFAULT_MAPPINGS };
   let midiAccess = null;
   let selectedDeviceId = "";
+  let expectedChannel = "any"; // "any" or "1".."16"
   let isLearning = false;
+  let deviceDisconnected = false;
   let skipSeconds = 5;
-  let logMidi = false;
+  let logMidi = true;
+  let lastLoggedDevicesSignature = "";
 
   function getLoopState() {
     try {
@@ -83,19 +86,22 @@
     const [status, data1, data2 = 0] = event.data;
     if (status >= 0xF8) return;
 
+    const typeNibble = status & 0xF0;
+    const msgChannel = String((status & 0x0F) + 1);
+
     if (logMidi) {
-      const typeNibble = status & 0xF0;
-      const ch = (status & 0x0F) + 1;
       const label =
         typeNibble === 0xB0
-          ? `CC Ch${ch} #${data1}`
+          ? `CC Ch${msgChannel} #${data1}`
           : typeNibble === 0x90
-            ? `Note Ch${ch} #${data1}`
+            ? `Note Ch${msgChannel} #${data1}`
             : `0x${status.toString(16)} #${data1}`;
       console.log(`[media-midi-controls] ${label} val=${data2}`);
     }
 
-    const typeNibble = status & 0xF0;
+    if (expectedChannel !== "any" && msgChannel !== expectedChannel) {
+      return;
+    }
 
     if (isLearning) {
       if ((typeNibble === 0xB0 && data2 > 0) || (typeNibble === 0x90 && data2 > 0)) {
@@ -114,41 +120,72 @@
 
     for (const [action, binding] of Object.entries(midiMappings)) {
       if (!binding || typeof binding.status !== "number") continue;
+      const bindingType = binding.status & 0xF0;
 
       if (typeNibble === 0x90) {
-        if (status === binding.status && data1 === binding.data1 && data2 > 0) {
+        if (bindingType === 0x90 && data1 === binding.data1 && data2 > 0) {
           executeMediaAction(action);
         }
       } else {
-        if (status === binding.status && data1 === binding.data1 && data2 === binding.data2) {
+        if (typeNibble === bindingType && data1 === binding.data1 && data2 === binding.data2) {
           executeMediaAction(action);
         }
       }
     }
   }
 
+  function logFoundDevices() {
+    if (!logMidi || !midiAccess) return;
+    const connectedInputs = Array.from(midiAccess.inputs.values()).filter(
+      (i) => i.state === "connected"
+    );
+
+    const list = connectedInputs.map(
+      (i) => `${i.name || "Unnamed Device"} (id: ${i.id})${i.id === selectedDeviceId ? " [ACTIVE]" : ""}`
+    );
+
+    const signature = JSON.stringify(list);
+    if (signature === lastLoggedDevicesSignature) return;
+    lastLoggedDevicesSignature = signature;
+
+    if (connectedInputs.length === 0) {
+      console.log("[media-midi-controls] Found MIDI devices: none");
+    } else {
+      console.log(`[media-midi-controls] Found ${connectedInputs.length} MIDI device(s):`, list);
+    }
+  }
+
   function broadcastDevices() {
-    const devices = midiAccess
-      ? Array.from(midiAccess.inputs.values()).map((i) => ({
-        id: i.id,
-        name: i.name || `MIDI Device (${i.id})`
-      }))
+    const connectedInputs = midiAccess
+      ? Array.from(midiAccess.inputs.values()).filter((i) => i.state === "connected")
       : [];
+
+    const nameCounts = {};
+    const devices = connectedInputs.map((i) => {
+      const baseName = i.name || `MIDI Device (${i.id})`;
+      nameCounts[baseName] = (nameCounts[baseName] || 0) + 1;
+      const displayName = nameCounts[baseName] > 1 ? `${baseName} #${nameCounts[baseName]}` : baseName;
+      return { id: i.id, name: displayName };
+    });
+
     window.postMessage(
       {
         source: "media-midi-page",
         type: "DEVICES_UPDATED",
         devices,
         selectedDeviceId,
-        hasMidiAccess: Boolean(midiAccess)
+        hasMidiAccess: Boolean(midiAccess),
+        deviceDisconnected
       },
       "*"
     );
   }
 
-  function bindSelectedInput() {
+  async function bindSelectedInput() {
     if (!midiAccess) return;
-    const inputs = Array.from(midiAccess.inputs.values());
+    const inputs = Array.from(midiAccess.inputs.values()).filter(
+      (i) => i.state === "connected"
+    );
 
     if (selectedDeviceId !== "none" && inputs.length > 0) {
       const exists = inputs.some((i) => i.id === selectedDeviceId);
@@ -158,16 +195,35 @@
     }
 
     for (const input of inputs) {
-      input.onmidimessage = input.id === selectedDeviceId ? handleMIDIMessage : null;
+      input.onmidimessage = null;
+      if (input.id === selectedDeviceId) {
+        try {
+          if (input.connection !== "open") {
+            await input.open();
+          }
+        } catch (err) {
+          console.warn("[media-midi-controls] Failed to open MIDI port:", err);
+        }
+        input.onmidimessage = handleMIDIMessage;
+      }
     }
+
+    logFoundDevices();
     broadcastDevices();
   }
 
   async function initMIDI() {
     try {
       midiAccess = await navigator.requestMIDIAccess();
-      bindSelectedInput();
-      midiAccess.onstatechange = bindSelectedInput;
+      deviceDisconnected = false;
+      await bindSelectedInput();
+
+      midiAccess.onstatechange = (event) => {
+        if (event.port.type === "input" && event.port.state === "disconnected") {
+          deviceDisconnected = true;
+        }
+        bindSelectedInput();
+      };
     } catch (err) {
       broadcastDevices();
     }
@@ -182,6 +238,8 @@
     } else if (event.data.type === "SET_DEVICE") {
       selectedDeviceId = event.data.deviceId;
       bindSelectedInput();
+    } else if (event.data.type === "SET_MIDI_CHANNEL") {
+      expectedChannel = event.data.channel || "any";
     } else if (event.data.type === "SET_MAPPINGS") {
       if (event.data.mappings && typeof event.data.mappings === "object") {
         midiMappings = { ...DEFAULT_MAPPINGS, ...event.data.mappings };
@@ -192,6 +250,10 @@
       }
     } else if (event.data.type === "SET_LOG_MIDI") {
       logMidi = Boolean(event.data.logMidi);
+      if (logMidi) {
+        lastLoggedDevicesSignature = "";
+        logFoundDevices();
+      }
     } else if (event.data.type === "START_LEARN") {
       isLearning = true;
     } else if (event.data.type === "CANCEL_LEARN") {
@@ -201,5 +263,23 @@
     }
   });
 
-  initMIDI();
+  async function autoConnectIfPermitted() {
+    if (!navigator.permissions || !navigator.permissions.query) {
+      broadcastDevices();
+      return;
+    }
+
+    try {
+      const status = await navigator.permissions.query({ name: "midi" });
+      if (status.state === "granted") {
+        await initMIDI();
+      } else {
+        broadcastDevices();
+      }
+    } catch {
+      broadcastDevices();
+    }
+  }
+
+  autoConnectIfPermitted();
 })();

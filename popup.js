@@ -8,9 +8,17 @@ const DEFAULT_MAPPINGS = {
 
 let currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
 let learningAction = null;
+let midiBtnMode = "request"; // "request" | "reload"
+let selectedChannel = "any"; // "any" or "1".."16"
 
 const loopBtn = document.getElementById("loop");
 const loopStatusEl = document.getElementById("loop-status");
+const midiSelect = document.getElementById("midi-select");
+const midiChannelSelect = document.getElementById("midi-channel-select");
+const requestMidiBtn = document.getElementById("request-midi-btn");
+const requestMidiBtnText = requestMidiBtn.querySelector("span");
+const skipSecondsInput = document.getElementById("skip-seconds");
+const logMidiToggle = document.getElementById("log-midi-toggle");
 
 function formatTime(sec) {
   if (typeof sec !== "number" || Number.isNaN(sec)) return "0:00";
@@ -52,7 +60,6 @@ async function refreshLoopStatus() {
   }
 }
 
-// Toolbar media buttons (5 buttons)
 const buttons = ["rewind", "play-pause", "forward", "loop", "mute"];
 buttons.forEach((id) => {
   document.getElementById(id).addEventListener("click", async () => {
@@ -62,11 +69,6 @@ buttons.forEach((id) => {
     }
   });
 });
-
-const midiSelect = document.getElementById("midi-select");
-const requestMidiBtn = document.getElementById("request-midi-btn");
-const skipSecondsInput = document.getElementById("skip-seconds");
-const logMidiToggle = document.getElementById("log-midi-toggle");
 
 async function sendToTab(tabId, message) {
   try {
@@ -83,13 +85,14 @@ async function sendToTab(tabId, message) {
 function formatMidiBinding(binding) {
   if (!binding) return "Unmapped";
   const typeNibble = binding.status & 0xF0;
-  const channel = (binding.status & 0x0F) + 1;
+  const chLabel = selectedChannel === "any" ? "" : ` Ch${selectedChannel}`;
+
   if (typeNibble === 0xB0) {
-    return `CC Ch${channel} #${binding.data1} (${binding.data2})`;
+    return `CC${chLabel} #${binding.data1} (${binding.data2})`;
   } else if (typeNibble === 0x90) {
-    return `Note Ch${channel} #${binding.data1}`;
+    return `Note${chLabel} #${binding.data1}`;
   }
-  return `0x${binding.status.toString(16)} #${binding.data1} (${binding.data2})`;
+  return `0x${typeNibble.toString(16)}${chLabel} #${binding.data1} (${binding.data2})`;
 }
 
 function renderMappings() {
@@ -109,7 +112,17 @@ async function saveAndPushMappings() {
   }
 }
 
-// Skip seconds input handler
+midiChannelSelect.addEventListener("change", async (e) => {
+  selectedChannel = e.target.value;
+  await browser.storage.local.set({ midiChannel: selectedChannel });
+  renderMappings();
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab && tab.id) {
+    await sendToTab(tab.id, { type: "SET_MIDI_CHANNEL", channel: selectedChannel });
+  }
+});
+
 skipSecondsInput.addEventListener("change", async () => {
   const val = Math.max(1, parseInt(skipSecondsInput.value, 10) || 5);
   skipSecondsInput.value = val;
@@ -121,7 +134,6 @@ skipSecondsInput.addEventListener("change", async () => {
   }
 });
 
-// Logger toggle handler
 logMidiToggle.addEventListener("change", async () => {
   const enabled = logMidiToggle.checked;
   await browser.storage.local.set({ logMidi: enabled });
@@ -132,7 +144,6 @@ logMidiToggle.addEventListener("change", async () => {
   }
 });
 
-// Learn button click handlers
 document.querySelectorAll(".learn-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const action = btn.dataset.learn;
@@ -141,32 +152,31 @@ document.querySelectorAll(".learn-btn").forEach((btn) => {
 
     if (learningAction === action) {
       learningAction = null;
-      btn.textContent = "Learn";
+      btn.title = "Press to learn";
       btn.classList.remove("listening");
       await sendToTab(tab.id, { type: "CANCEL_MIDI_LEARN" });
       return;
     }
 
     document.querySelectorAll(".learn-btn").forEach((b) => {
-      b.textContent = "Learn";
+      b.title = "Press to learn";
       b.classList.remove("listening");
     });
 
     learningAction = action;
-    btn.textContent = "Press...";
+    btn.title = "Listening... (press MIDI control or click to cancel)";
     btn.classList.add("listening");
     await sendToTab(tab.id, { type: "START_MIDI_LEARN" });
   });
 });
 
-// Listen for captured MIDI message from midi-content.js while learning
 browser.runtime.onMessage.addListener((message) => {
   if (message.type === "MIDI_LEARN_CAPTURED" && learningAction) {
     currentMappings[learningAction] = message.binding;
 
     const btn = document.querySelector(`.learn-btn[data-learn="${learningAction}"]`);
     if (btn) {
-      btn.textContent = "Learn";
+      btn.title = "Press to learn";
       btn.classList.remove("listening");
     }
     learningAction = null;
@@ -174,23 +184,24 @@ browser.runtime.onMessage.addListener((message) => {
   }
 });
 
-// Reset defaults
 document.getElementById("reset-mappings").addEventListener("click", () => {
   currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
   saveAndPushMappings();
 });
 
 async function loadInitialState() {
-  const stored = await browser.storage.local.get(["midiMappings", "skipSeconds", "logMidi"]);
+  const stored = await browser.storage.local.get(["midiMappings", "skipSeconds", "logMidi", "midiChannel"]);
   if (stored.midiMappings) {
-    // Merge with DEFAULT_MAPPINGS so newly added "loop" mapping appears even with existing saved settings
     currentMappings = { ...DEFAULT_MAPPINGS, ...stored.midiMappings };
   }
+  selectedChannel = stored.midiChannel || "any";
+  midiChannelSelect.value = selectedChannel;
+
   renderMappings();
   refreshLoopStatus();
 
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
-  logMidiToggle.checked = Boolean(stored.logMidi);
+  logMidiToggle.checked = stored.logMidi !== undefined ? Boolean(stored.logMidi) : true;
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
@@ -199,9 +210,16 @@ async function loadInitialState() {
     const response = await sendToTab(tab.id, { type: "GET_MIDI_DEVICES" });
     midiSelect.innerHTML = "";
 
-    if (response && response.hasMidiAccess) {
+    if (response && response.deviceDisconnected) {
+      midiBtnMode = "reload";
+      requestMidiBtnText.innerHTML = "Device disconnected<br>refresh the page";
+      requestMidiBtn.style.display = "block";
+    } else if (response && response.hasMidiAccess) {
+      midiBtnMode = "request";
       requestMidiBtn.style.display = "none";
     } else {
+      midiBtnMode = "request";
+      requestMidiBtnText.textContent = "Request Page MIDI Access";
       requestMidiBtn.style.display = "block";
     }
 
@@ -225,6 +243,8 @@ async function loadInitialState() {
       midiSelect.value = response.selectedDeviceId;
     }
   } catch (err) {
+    midiBtnMode = "request";
+    requestMidiBtnText.textContent = "Request Page MIDI Access";
     requestMidiBtn.style.display = "block";
     midiSelect.innerHTML = `<option value="">Error: ${err.message}</option>`;
     midiSelect.disabled = true;
@@ -234,8 +254,14 @@ async function loadInitialState() {
 requestMidiBtn.addEventListener("click", async () => {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
-  await sendToTab(tab.id, { type: "SHOW_MIDI_PROMPT_BUTTON" });
-  window.close();
+
+  if (midiBtnMode === "reload") {
+    await browser.tabs.reload(tab.id);
+    window.close();
+  } else {
+    await sendToTab(tab.id, { type: "SHOW_MIDI_PROMPT_BUTTON" });
+    window.close();
+  }
 });
 
 midiSelect.addEventListener("change", async (e) => {
