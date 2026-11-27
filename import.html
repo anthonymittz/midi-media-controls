@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Import Saved Loops — media-midi-controls</title>
+  <title>Import Backup — MIDI Media Controls</title>
   <style>
     body {
       font-family: system-ui, sans-serif;
@@ -53,8 +53,8 @@
 </head>
 <body>
   <div class="card">
-    <h3>Import Loops JSON</h3>
-    <p>Select an exported <code>media-midi-loops-*.json</code> backup file.</p>
+    <h3 id="import-title">Import Loops JSON</h3>
+    <p id="import-desc">Select an exported <code>media-midi-loops-*.json</code> backup file.</p>
     <button id="pick-btn">Choose JSON File</button>
     <input type="file" id="file-input" accept=".json,application/json" style="display: none;">
     <div id="status"></div>

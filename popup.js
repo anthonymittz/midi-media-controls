@@ -12,6 +12,9 @@ let learningAction = null;
 let midiBtnMode = "request"; // "request" | "reload"
 let selectedChannel = "any"; // "any" or "1".."16"
 
+let deviceProfiles = {}; // { [deviceName]: { channel: "any"|"1".."16", mappings: {...} } }
+let selectedDeviceName = "";
+
 let savedLoops = [];
 let activeLoopState = { state: "off", a: null, b: null };
 let currentPageKey = "";
@@ -446,6 +449,67 @@ buttons.forEach((id) => {
   });
 });
 
+function getActiveProfileKey() {
+  return selectedDeviceName || "__default__";
+}
+
+async function saveActiveProfile() {
+  const key = getActiveProfileKey();
+  deviceProfiles[key] = {
+    channel: selectedChannel,
+    mappings: JSON.parse(JSON.stringify(currentMappings))
+  };
+
+  await browser.storage.local.set({
+    deviceProfiles,
+    selectedDeviceName,
+    midiChannel: selectedChannel,
+    midiMappings: currentMappings
+  });
+}
+
+async function applyProfileForDevice(deviceName) {
+  selectedDeviceName = deviceName || "";
+  const profile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];
+
+  if (profile) {
+    selectedChannel = profile.channel || "any";
+    currentMappings = { ...DEFAULT_MAPPINGS, ...(profile.mappings || {}) };
+  } else {
+    selectedChannel = "any";
+    currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
+  }
+
+  midiChannelSelect.value = selectedChannel;
+  renderMappings();
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab && tab.id) {
+    await sendToTab(tab.id, { type: "SET_MIDI_CHANNEL", channel: selectedChannel });
+    await sendToTab(tab.id, { type: "SET_MIDI_MAPPINGS", mappings: currentMappings });
+  }
+}
+
+document.getElementById("export-mappings-btn").addEventListener("click", () => {
+  const payload = {
+    type: "media-midi-profiles",
+    version: 1,
+    deviceProfiles
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `media-midi-mappings-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById("import-mappings-btn").addEventListener("click", () => {
+  browser.tabs.create({ url: browser.runtime.getURL("import.html?mode=mappings") });
+  window.close();
+});
+
 async function sendToTab(tabId, message) {
   try {
     return await browser.tabs.sendMessage(tabId, message);
@@ -479,7 +543,7 @@ function renderMappings() {
 }
 
 async function saveAndPushMappings() {
-  await browser.storage.local.set({ midiMappings: currentMappings });
+  await saveActiveProfile();
   renderMappings();
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -490,7 +554,7 @@ async function saveAndPushMappings() {
 
 midiChannelSelect.addEventListener("change", async (e) => {
   selectedChannel = e.target.value;
-  await browser.storage.local.set({ midiChannel: selectedChannel });
+  await saveActiveProfile();
   renderMappings();
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -570,6 +634,8 @@ async function loadInitialState() {
   currentPageKey = normalizePageUrl(tab?.url || "");
 
   const stored = await browser.storage.local.get([
+    "deviceProfiles",
+    "selectedDeviceName",
     "midiMappings",
     "skipSeconds",
     "logMidi",
@@ -578,14 +644,23 @@ async function loadInitialState() {
     "activePopupTab"
   ]);
 
-  if (stored.midiMappings) {
-    currentMappings = { ...DEFAULT_MAPPINGS, ...stored.midiMappings };
-  }
-  if (Array.isArray(stored.savedLoops)) {
-    savedLoops = stored.savedLoops;
+  if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
+    deviceProfiles = stored.deviceProfiles;
+  } else if (stored.midiMappings) {
+    deviceProfiles["__default__"] = {
+      channel: stored.midiChannel || "any",
+      mappings: { ...DEFAULT_MAPPINGS, ...stored.midiMappings }
+    };
   }
 
-  selectedChannel = stored.midiChannel || "any";
+  selectedDeviceName = stored.selectedDeviceName || "";
+  const initialProfile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];
+  if (initialProfile) {
+    selectedChannel = initialProfile.channel || "any";
+    currentMappings = { ...DEFAULT_MAPPINGS, ...(initialProfile.mappings || {}) };
+  } else {
+    selectedChannel = stored.midiChannel || "any";
+  }
   midiChannelSelect.value = selectedChannel;
 
   renderMappings();
@@ -636,6 +711,10 @@ async function loadInitialState() {
 
     if (response.selectedDeviceId) {
       midiSelect.value = response.selectedDeviceId;
+      const matched = response.devices.find((d) => d.id === response.selectedDeviceId);
+      if (matched && matched.name !== selectedDeviceName) {
+        await applyProfileForDevice(matched.name);
+      }
     }
   } catch (err) {
     midiBtnMode = "request";
@@ -660,9 +739,20 @@ requestMidiBtn.addEventListener("click", async () => {
 });
 
 midiSelect.addEventListener("change", async (e) => {
+  const newId = e.target.value;
+  const chosenOption = midiSelect.options[midiSelect.selectedIndex];
+  const newName = newId && newId !== "none" ? chosenOption.textContent : "";
+
+  await applyProfileForDevice(newName);
+  await saveActiveProfile();
+
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab && tab.id) {
-    await sendToTab(tab.id, { type: "SET_MIDI_DEVICE", deviceId: e.target.value });
+    await sendToTab(tab.id, {
+      type: "SET_MIDI_DEVICE",
+      deviceId: newId,
+      deviceName: newName
+    });
   }
 });
 

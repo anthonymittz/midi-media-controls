@@ -8,12 +8,44 @@ if (!window.__mediaMidiContentLoaded) {
 
   let latestDevices = [];
   let currentSelectedId = "";
+  let currentSelectedName = "";
+  let cachedProfiles = {};
   let hasMidiAccess = false;
   let deviceDisconnected = false;
 
+  function applyStoredProfileForName(name) {
+    const profile = cachedProfiles[name] || cachedProfiles["__default__"];
+    if (!profile) return;
+
+    window.postMessage(
+      { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: profile.channel || "any" },
+      "*"
+    );
+    if (profile.mappings) {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: profile.mappings },
+        "*"
+      );
+    }
+  }
+
   browser.storage.local
-    .get(["selectedDeviceId", "midiMappings", "skipSeconds", "logMidi", "midiChannel"])
+    .get([
+      "selectedDeviceId",
+      "selectedDeviceName",
+      "deviceProfiles",
+      "midiMappings",
+      "skipSeconds",
+      "logMidi",
+      "midiChannel"
+    ])
     .then((stored) => {
+      if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
+        cachedProfiles = stored.deviceProfiles;
+      }
+      if (stored.selectedDeviceName) {
+        currentSelectedName = stored.selectedDeviceName;
+      }
       if (stored.selectedDeviceId) {
         currentSelectedId = stored.selectedDeviceId;
         window.postMessage(
@@ -21,25 +53,31 @@ if (!window.__mediaMidiContentLoaded) {
           "*"
         );
       }
-      if (stored.midiMappings) {
+
+      if (cachedProfiles[currentSelectedName] || cachedProfiles["__default__"]) {
+        applyStoredProfileForName(currentSelectedName);
+      } else {
+        if (stored.midiMappings) {
+          window.postMessage(
+            { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+            "*"
+          );
+        }
         window.postMessage(
-          { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+          { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
           "*"
         );
       }
+
       if (stored.skipSeconds) {
         window.postMessage(
           { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
           "*"
         );
       }
-      const shouldLog = stored.logMidi !== undefined ? Boolean(stored.logMidi) : true;
+      const shouldLog = Boolean(stored.logMidi);
       window.postMessage(
         { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: shouldLog },
-        "*"
-      );
-      window.postMessage(
-        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
         "*"
       );
     });
@@ -52,7 +90,16 @@ if (!window.__mediaMidiContentLoaded) {
       currentSelectedId = event.data.selectedDeviceId;
       hasMidiAccess = Boolean(event.data.hasMidiAccess);
       deviceDisconnected = Boolean(event.data.deviceDisconnected);
-      browser.storage.local.set({ selectedDeviceId: currentSelectedId });
+
+      const activeDev = latestDevices.find((d) => d.id === currentSelectedId);
+      if (activeDev && activeDev.name !== currentSelectedName) {
+        currentSelectedName = activeDev.name;
+        applyStoredProfileForName(currentSelectedName);
+      }
+      browser.storage.local.set({
+        selectedDeviceId: currentSelectedId,
+        selectedDeviceName: currentSelectedName
+      });
     } else if (event.data.type === "MIDI_LEARN_CAPTURED") {
       browser.runtime.sendMessage({
         type: "MIDI_LEARN_CAPTURED",
@@ -76,7 +123,13 @@ if (!window.__mediaMidiContentLoaded) {
       return true;
     } else if (message.type === "SET_MIDI_DEVICE") {
       currentSelectedId = message.deviceId;
-      browser.storage.local.set({ selectedDeviceId: currentSelectedId });
+      if (typeof message.deviceName === "string") {
+        currentSelectedName = message.deviceName;
+      }
+      browser.storage.local.set({
+        selectedDeviceId: currentSelectedId,
+        selectedDeviceName: currentSelectedName
+      });
       window.postMessage(
         { source: "media-midi-content", type: "SET_DEVICE", deviceId: currentSelectedId },
         "*"
