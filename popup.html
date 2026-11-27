@@ -112,7 +112,6 @@
         <input type="number" id="metro-poly-b" class="metro-num metro-poly-num" min="1" max="32" step="1" value="4" title="Polyrhythm subdivision (Scroll: ±1)">
       </div>
     </div>
-
   </div>
   <div id="view-loops" style="display: none;">
     <div class="loops-toolbar">
@@ -181,6 +180,12 @@
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
           </svg>
         </button>
+        <button class="unlearn-btn" data-unlearn="rewind" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
       </div>
 
       <div class="map-row" data-action="play">
@@ -195,6 +200,12 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="8" cy="8" r="5.5"/>
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button class="unlearn-btn" data-unlearn="play" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
           </svg>
         </button>
       </div>
@@ -214,8 +225,13 @@
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
           </svg>
         </button>
+        <button class="unlearn-btn" data-unlearn="pause" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
       </div>
-
       <div class="map-row" data-action="forward">
         <span class="map-label">
           <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -229,6 +245,12 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="8" cy="8" r="5.5"/>
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button class="unlearn-btn" data-unlearn="forward" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
           </svg>
         </button>
       </div>
@@ -248,6 +270,12 @@
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
           </svg>
         </button>
+        <button class="unlearn-btn" data-unlearn="loop" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
       </div>
 
       <div class="map-row" data-action="hold-play">
@@ -265,6 +293,60 @@
             <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
           </svg>
         </button>
+        <button class="unlearn-btn" data-unlearn="hold-play" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="map-row" data-action="metro-toggle">
+        <span class="map-label" title="Start / Stop Metronome">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+            <polygon points="5,2 11,2 13.5,14 2.5,14"/>
+            <line x1="8" y1="11.5" x2="12.5" y2="4.5"/>
+            <circle cx="8" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>Metronome</span>
+        </span>
+        <span class="map-value" id="val-metro-toggle">CC #47 (127)</span>
+        <button class="learn-btn" data-learn="metro-toggle" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button class="unlearn-btn" data-unlearn="metro-toggle" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="map-row" data-action="metro-tap">
+        <span class="map-label" title="Tap Metronome Tempo">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/>
+            <line x1="8" y1="1" x2="8" y2="3"/>
+          </svg>
+          <span>Metro Tap</span>
+        </span>
+        <span class="map-value" id="val-metro-tap">CC #48 (127)</span>
+        <button class="learn-btn" data-learn="metro-tap" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button class="unlearn-btn" data-unlearn="metro-tap" title="Clear mapping">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="4" x2="12" y2="12"/>
+            <line x1="12" y1="4" x2="4" y2="12"/>
+          </svg>
+        </button>
       </div>
     </div>
 
@@ -273,7 +355,7 @@
       Log MIDI button presses to console
     </label>
 
-    <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–46</button>
+    <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–48</button>
 
     <div class="backup-bar" style="margin-top: 6px;">
       <button id="export-mappings-btn" class="backup-btn">Export JSON</button>

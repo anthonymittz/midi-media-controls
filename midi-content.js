@@ -105,9 +105,13 @@ if (!window.__mediaMidiContentLoaded) {
         type: "MIDI_LEARN_CAPTURED",
         binding: event.data.binding
       }).catch(() => { });
+    } else if (event.data.type === "METRO_ACTION") {
+      browser.runtime.sendMessage({
+        type: "MIDI_METRO_ACTION",
+        action: event.data.action
+      }).catch(() => { });
     }
   });
-
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "GET_MIDI_DEVICES") {
       window.postMessage(

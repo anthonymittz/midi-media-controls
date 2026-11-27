@@ -8,7 +8,9 @@
     pause: { status: 0xB0, data1: 42, data2: 127 },
     forward: { status: 0xB0, data1: 44, data2: 127 },
     loop: { status: 0xB0, data1: 45, data2: 127 },
-    "hold-play": { status: 0xB0, data1: 46, data2: 127 }
+    "hold-play": { status: 0xB0, data1: 46, data2: 127 },
+    "metro-toggle": { status: 0xB0, data1: 47, data2: 127 },
+    "metro-tap": { status: 0xB0, data1: 48, data2: 127 }
   };
 
   let midiMappings = { ...DEFAULT_MAPPINGS };
@@ -16,12 +18,12 @@
   let selectedDeviceId = "";
   let expectedChannel = "any"; // "any" or "1".."16"
   let isLearning = false;
-  let activeSeekTimer = null;
-  let activeSeekDirection = null; // "rewind" | "forward" | null
   let deviceDisconnected = false;
   let skipSeconds = 5;
   let logMidi = false;
   let lastLoggedDevicesSignature = "";
+  let activeSeekTimer = null;
+  let activeSeekDirection = null;
 
   function getLoopState() {
     try {
@@ -37,6 +39,11 @@
   }
 
   function executeMediaAction(cmd) {
+    if (cmd === "metro-toggle" || cmd === "metro-tap") {
+      window.postMessage({ source: "media-midi-page", type: "METRO_ACTION", action: cmd }, "*");
+      return;
+    }
+
     const loop = getLoopState();
 
     document.querySelectorAll("video, audio").forEach((media) => {
@@ -96,7 +103,6 @@
       }
     });
   }
-
   function startContinuousSeek(direction) {
     executeMediaAction(direction);
 
@@ -118,6 +124,8 @@
     activeSeekTimer = null;
     activeSeekDirection = null;
   }
+
+  window.addEventListener("blur", () => stopContinuousSeek());
 
   function handleMIDIMessage(event) {
     const [status, data1, data2 = 0] = event.data;
@@ -204,7 +212,6 @@
       }
     }
   }
-
   function logFoundDevices() {
     if (!logMidi || !midiAccess) return;
     const connectedInputs = Array.from(midiAccess.inputs.values()).filter(

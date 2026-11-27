@@ -4,14 +4,15 @@ const DEFAULT_MAPPINGS = {
   pause: { status: 0xB0, data1: 42, data2: 127 },
   forward: { status: 0xB0, data1: 44, data2: 127 },
   loop: { status: 0xB0, data1: 45, data2: 127 },
-  "hold-play": { status: 0xB0, data1: 46, data2: 127 }
+  "hold-play": { status: 0xB0, data1: 46, data2: 127 },
+  "metro-toggle": { status: 0xB0, data1: 47, data2: 127 },
+  "metro-tap": { status: 0xB0, data1: 48, data2: 127 }
 };
 
 let currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
 let learningAction = null;
 let midiBtnMode = "request"; // "request" | "reload"
 let selectedChannel = "any"; // "any" or "1".."16"
-
 let deviceProfiles = {}; // { [deviceName]: { channel: "any"|"1".."16", mappings: {...} } }
 let selectedDeviceName = "";
 
@@ -20,8 +21,6 @@ let activeLoopState = { state: "off", a: null, b: null };
 let currentPageKey = "";
 let loopFilter = "page"; // "page" | "all"
 let loopSearchQuery = "";
-let metroIsRunning = false;
-let tapTimestamps = [];
 
 const tabControlsBtn = document.getElementById("tab-controls");
 const tabLoopsBtn = document.getElementById("tab-loops");
@@ -43,20 +42,20 @@ const filterPageBtn = document.getElementById("filter-page");
 const filterAllBtn = document.getElementById("filter-all");
 const loopSearchInput = document.getElementById("loop-search-input");
 
+const metroToggleBtn = document.getElementById("metro-toggle-btn");
+const metroToggleLabel = metroToggleBtn.querySelector("span");
+const metroBpmInput = document.getElementById("metro-bpm");
+const metroTapBtn = document.getElementById("metro-tap-btn");
+const metroVolInput = document.getElementById("metro-vol");
+const metroPolyAInput = document.getElementById("metro-poly-a");
+const metroPolyBInput = document.getElementById("metro-poly-b");
+
 const midiSelect = document.getElementById("midi-select");
 const midiChannelSelect = document.getElementById("midi-channel-select");
 const requestMidiBtn = document.getElementById("request-midi-btn");
 const requestMidiBtnText = requestMidiBtn.querySelector("span");
 const skipSecondsInput = document.getElementById("skip-seconds");
 const logMidiToggle = document.getElementById("log-midi-toggle");
-
-const metroToggleBtn = document.getElementById("metro-toggle-btn");
-const metroBpmInput = document.getElementById("metro-bpm");
-const metroTapBtn = document.getElementById("metro-tap-btn");
-const metroPolyAInput = document.getElementById("metro-poly-a");
-const metroPolyBInput = document.getElementById("metro-poly-b");
-const metroToggleLabel = metroToggleBtn.querySelector("span");
-const metroVolInput = document.getElementById("metro-vol");
 
 function normalizePageUrl(rawUrl) {
   if (!rawUrl) return "";
@@ -249,6 +248,118 @@ async function applyEditedLoopBounds() {
     input.value = formatEditableTime(nextVal);
     await applyEditedLoopBounds();
   }, { passive: false });
+});
+let metroIsRunning = false;
+let tapTimestamps = [];
+
+function updateMetroVolTooltip() {
+  const pct = Math.max(0, Math.min(100, parseInt(metroVolInput.value, 10) || 0));
+  metroVolInput.title = `Metronome Volume: ${pct}% (Drag or Scroll)`;
+}
+
+function getMetroConfigFromInputs() {
+  const bpm = Math.max(20, Math.min(300, parseInt(metroBpmInput.value, 10) || 120));
+  const beatsA = Math.max(1, Math.min(32, parseInt(metroPolyAInput.value, 10) || 4));
+  const beatsB = Math.max(1, Math.min(32, parseInt(metroPolyBInput.value, 10) || 4));
+  const rawVol = parseInt(metroVolInput.value, 10);
+  const volPct = Number.isNaN(rawVol) ? 80 : Math.max(0, Math.min(100, rawVol));
+
+  metroBpmInput.value = bpm;
+  metroPolyAInput.value = beatsA;
+  metroPolyBInput.value = beatsB;
+  metroVolInput.value = volPct;
+  updateMetroVolTooltip();
+
+  return { bpm, beatsA, beatsB, volume: volPct / 100 };
+}
+
+function updateMetroButtonUI(running) {
+  metroIsRunning = Boolean(running);
+  if (metroToggleLabel) {
+    metroToggleLabel.textContent = metroIsRunning ? "Stop" : "Start";
+  }
+  metroToggleBtn.classList.toggle("running", metroIsRunning);
+}
+
+async function saveAndSyncMetronome() {
+  const config = getMetroConfigFromInputs();
+  await browser.storage.local.set({ metroConfig: config });
+  const res = await browser.runtime.sendMessage({ type: "METRO_UPDATE", config });
+  if (res) updateMetroButtonUI(res.running);
+}
+
+metroToggleBtn.addEventListener("click", async () => {
+  const config = getMetroConfigFromInputs();
+  await browser.storage.local.set({ metroConfig: config });
+
+  if (metroIsRunning) {
+    const res = await browser.runtime.sendMessage({ type: "METRO_STOP" });
+    updateMetroButtonUI(res?.running ?? false);
+  } else {
+    const res = await browser.runtime.sendMessage({ type: "METRO_START", config });
+    updateMetroButtonUI(res?.running ?? true);
+  }
+});
+
+metroBpmInput.addEventListener("wheel", async (e) => {
+  e.preventDefault();
+  const current = parseInt(metroBpmInput.value, 10) || 120;
+  const step = e.shiftKey ? 10 : 1;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  metroBpmInput.value = Math.max(20, Math.min(300, current + dir * step));
+  await saveAndSyncMetronome();
+}, { passive: false });
+
+[metroPolyAInput, metroPolyBInput].forEach((input) => {
+  input.addEventListener("wheel", async (e) => {
+    e.preventDefault();
+    const current = parseInt(input.value, 10) || 4;
+    const dir = e.deltaY < 0 ? 1 : -1;
+    input.value = Math.max(1, Math.min(32, current + dir));
+    await saveAndSyncMetronome();
+  }, { passive: false });
+});
+
+[metroBpmInput, metroPolyAInput, metroPolyBInput].forEach((input) => {
+  input.addEventListener("change", saveAndSyncMetronome);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+  });
+});
+
+metroVolInput.addEventListener("input", async () => {
+  updateMetroVolTooltip();
+  await saveAndSyncMetronome();
+});
+
+metroVolInput.addEventListener("wheel", async (e) => {
+  e.preventDefault();
+  const current = parseInt(metroVolInput.value, 10) || 0;
+  const step = e.shiftKey ? 1 : 5;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  metroVolInput.value = Math.max(0, Math.min(100, current + dir * step));
+  updateMetroVolTooltip();
+  await saveAndSyncMetronome();
+}, { passive: false });
+
+metroTapBtn.addEventListener("click", async () => {
+  const now = performance.now();
+  if (tapTimestamps.length > 0 && now - tapTimestamps.at(-1) > 2500) {
+    tapTimestamps = [];
+  }
+  tapTimestamps.push(now);
+  if (tapTimestamps.length > 5) tapTimestamps.shift();
+
+  if (tapTimestamps.length >= 2) {
+    let totalInterval = 0;
+    for (let i = 1; i < tapTimestamps.length; i++) {
+      totalInterval += tapTimestamps.at(i) - tapTimestamps.at(i - 1);
+    }
+    const avgMs = totalInterval / (tapTimestamps.length - 1);
+    const tappedBpm = Math.round(60000 / avgMs);
+    metroBpmInput.value = Math.max(20, Math.min(300, tappedBpm));
+    await saveAndSyncMetronome();
+  }
 });
 function updateLoopCountBadge() {
   loopCountEl.textContent = savedLoops.length;
@@ -459,6 +570,18 @@ buttons.forEach((id) => {
   });
 });
 
+async function sendToTab(tabId, message) {
+  try {
+    return await browser.tabs.sendMessage(tabId, message);
+  } catch (err) {
+    await browser.scripting.executeScript({
+      target: { tabId },
+      files: ["midi-content.js"]
+    });
+    return await browser.tabs.sendMessage(tabId, message);
+  }
+}
+
 function getActiveProfileKey() {
   return selectedDeviceName || "__default__";
 }
@@ -497,38 +620,6 @@ async function applyProfileForDevice(deviceName) {
   if (tab && tab.id) {
     await sendToTab(tab.id, { type: "SET_MIDI_CHANNEL", channel: selectedChannel });
     await sendToTab(tab.id, { type: "SET_MIDI_MAPPINGS", mappings: currentMappings });
-  }
-}
-
-document.getElementById("export-mappings-btn").addEventListener("click", () => {
-  const payload = {
-    type: "media-midi-profiles",
-    version: 1,
-    deviceProfiles
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `media-midi-mappings-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-});
-
-document.getElementById("import-mappings-btn").addEventListener("click", () => {
-  browser.tabs.create({ url: browser.runtime.getURL("import.html?mode=mappings") });
-  window.close();
-});
-
-async function sendToTab(tabId, message) {
-  try {
-    return await browser.tabs.sendMessage(tabId, message);
-  } catch (err) {
-    await browser.scripting.executeScript({
-      target: { tabId },
-      files: ["midi-content.js"]
-    });
-    return await browser.tabs.sendMessage(tabId, message);
   }
 }
 
@@ -620,6 +711,29 @@ document.querySelectorAll(".learn-btn").forEach((btn) => {
   });
 });
 
+document.querySelectorAll(".unlearn-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const action = btn.dataset.unlearn;
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+
+    if (learningAction === action) {
+      learningAction = null;
+      const learnBtn = document.querySelector(`.learn-btn[data-learn="${action}"]`);
+      if (learnBtn) {
+        learnBtn.title = "Press to learn";
+        learnBtn.classList.remove("listening");
+      }
+      if (tab && tab.id) {
+        await sendToTab(tab.id, { type: "CANCEL_MIDI_LEARN" });
+      }
+    }
+
+    currentMappings[action] = null;
+    await saveAndPushMappings();
+  });
+});
+
+
 browser.runtime.onMessage.addListener((message) => {
   if (message.type === "MIDI_LEARN_CAPTURED" && learningAction) {
     currentMappings[learningAction] = message.binding;
@@ -631,6 +745,13 @@ browser.runtime.onMessage.addListener((message) => {
     }
     learningAction = null;
     saveAndPushMappings();
+  } else if (message.type === "METRO_STATE_CHANGED") {
+    if (typeof message.running === "boolean") {
+      updateMetroButtonUI(message.running);
+    }
+    if (message.config && typeof message.config.bpm === "number") {
+      metroBpmInput.value = message.config.bpm;
+    }
   }
 });
 
@@ -639,119 +760,25 @@ document.getElementById("reset-mappings").addEventListener("click", () => {
   saveAndPushMappings();
 });
 
-function getMetroConfigFromInputs() {
-  const bpm = Math.max(20, Math.min(300, parseInt(metroBpmInput.value, 10) || 120));
-  const beatsA = Math.max(1, Math.min(32, parseInt(metroPolyAInput.value, 10) || 4));
-  const beatsB = Math.max(1, Math.min(32, parseInt(metroPolyBInput.value, 10) || 4));
-  const rawVol = parseInt(metroVolInput.value, 10);
-  const volPct = Number.isNaN(rawVol) ? 80 : Math.max(0, Math.min(100, rawVol));
-
-  metroBpmInput.value = bpm;
-  metroPolyAInput.value = beatsA;
-  metroPolyBInput.value = beatsB;
-  metroVolInput.value = volPct;
-  updateMetroVolTooltip();
-
-  return { bpm, beatsA, beatsB, volume: volPct / 100 };
-}
-
-function updateMetroButtonUI(running) {
-  metroIsRunning = Boolean(running);
-  if (metroToggleLabel) {
-    metroToggleLabel.textContent = metroIsRunning ? "Stop" : "Start";
-  }
-  metroToggleBtn.classList.toggle("running", metroIsRunning);
-}
-
-async function saveAndSyncMetronome() {
-  const config = getMetroConfigFromInputs();
-  await browser.storage.local.set({ metroConfig: config });
-  const res = await browser.runtime.sendMessage({ type: "METRO_UPDATE", config });
-  if (res) updateMetroButtonUI(res.running);
-}
-
-function updateMetroVolTooltip() {
-  const pct = Math.max(0, Math.min(100, parseInt(metroVolInput.value, 10) || 0));
-  metroVolInput.title = `Metronome Volume: ${pct}% (Drag or Scroll)`;
-}
-
-metroVolInput.addEventListener("input", async () => {
-  updateMetroVolTooltip();
-  await saveAndSyncMetronome();
+document.getElementById("export-mappings-btn").addEventListener("click", () => {
+  const payload = {
+    type: "media-midi-profiles",
+    version: 1,
+    deviceProfiles
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `media-midi-mappings-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
 });
 
-metroVolInput.addEventListener("wheel", async (e) => {
-  e.preventDefault();
-  const current = parseInt(metroVolInput.value, 10) || 0;
-  const step = e.shiftKey ? 1 : 5;
-  const dir = e.deltaY < 0 ? 1 : -1;
-  metroVolInput.value = Math.max(0, Math.min(100, current + dir * step));
-  updateMetroVolTooltip();
-  await saveAndSyncMetronome();
-}, { passive: false });
-
-metroToggleBtn.addEventListener("click", async () => {
-  const config = getMetroConfigFromInputs();
-  await browser.storage.local.set({ metroConfig: config });
-
-  if (metroIsRunning) {
-    const res = await browser.runtime.sendMessage({ type: "METRO_STOP" });
-    updateMetroButtonUI(res?.running ?? false);
-  } else {
-    const res = await browser.runtime.sendMessage({ type: "METRO_START", config });
-    updateMetroButtonUI(res?.running ?? true);
-  }
+document.getElementById("import-mappings-btn").addEventListener("click", () => {
+  browser.tabs.create({ url: browser.runtime.getURL("import.html?mode=mappings") });
+  window.close();
 });
-
-// BPM scroll wheel: +/- 1, Shift+Scroll: +/- 10
-metroBpmInput.addEventListener("wheel", async (e) => {
-  e.preventDefault();
-  const current = parseInt(metroBpmInput.value, 10) || 120;
-  const step = e.shiftKey ? 10 : 1;
-  const dir = e.deltaY < 0 ? 1 : -1;
-  metroBpmInput.value = Math.max(20, Math.min(300, current + dir * step));
-  await saveAndSyncMetronome();
-}, { passive: false });
-
-// Polyrhythm inputs scroll wheel: +/- 1
-[metroPolyAInput, metroPolyBInput].forEach((input) => {
-  input.addEventListener("wheel", async (e) => {
-    e.preventDefault();
-    const current = parseInt(input.value, 10) || 4;
-    const dir = e.deltaY < 0 ? 1 : -1;
-    input.value = Math.max(1, Math.min(32, current + dir));
-    await saveAndSyncMetronome();
-  }, { passive: false });
-});
-
-[metroBpmInput, metroPolyAInput, metroPolyBInput].forEach((input) => {
-  input.addEventListener("change", saveAndSyncMetronome);
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") input.blur();
-  });
-});
-
-// Tap Tempo button
-metroTapBtn.addEventListener("click", async () => {
-  const now = performance.now();
-  if (tapTimestamps.length > 0 && now - tapTimestamps.at(-1) > 2500) {
-    tapTimestamps = [];
-  }
-  tapTimestamps.push(now);
-  if (tapTimestamps.length > 5) tapTimestamps.shift();
-
-  if (tapTimestamps.length >= 2) {
-    let totalInterval = 0;
-    for (let i = 1; i < tapTimestamps.length; i++) {
-      totalInterval += tapTimestamps.at(i) - tapTimestamps.at(i - 1);
-    }
-    const avgMs = totalInterval / (tapTimestamps.length - 1);
-    const tappedBpm = Math.round(60000 / avgMs);
-    metroBpmInput.value = Math.max(20, Math.min(300, tappedBpm));
-    await saveAndSyncMetronome();
-  }
-});
-
 async function loadInitialState() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   currentPageKey = normalizePageUrl(tab?.url || "");
@@ -764,7 +791,8 @@ async function loadInitialState() {
     "logMidi",
     "midiChannel",
     "savedLoops",
-    "activePopupTab"
+    "activePopupTab",
+    "metroConfig"
   ]);
 
   if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
@@ -774,6 +802,20 @@ async function loadInitialState() {
       channel: stored.midiChannel || "any",
       mappings: { ...DEFAULT_MAPPINGS, ...stored.midiMappings }
     };
+  }
+
+  selectedDeviceName = stored.selectedDeviceName || "";
+  const initialProfile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];
+  if (initialProfile) {
+    selectedChannel = initialProfile.channel || "any";
+    currentMappings = { ...DEFAULT_MAPPINGS, ...(initialProfile.mappings || {}) };
+  } else {
+    selectedChannel = stored.midiChannel || "any";
+  }
+  midiChannelSelect.value = selectedChannel;
+
+  if (Array.isArray(stored.savedLoops)) {
+    savedLoops = stored.savedLoops;
   }
 
   if (stored.metroConfig) {
@@ -792,16 +834,6 @@ async function loadInitialState() {
       updateMetroButtonUI(metroStatus.running);
     }
   } catch { }
-
-  selectedDeviceName = stored.selectedDeviceName || "";
-  const initialProfile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];
-  if (initialProfile) {
-    selectedChannel = initialProfile.channel || "any";
-    currentMappings = { ...DEFAULT_MAPPINGS, ...(initialProfile.mappings || {}) };
-  } else {
-    selectedChannel = stored.midiChannel || "any";
-  }
-  midiChannelSelect.value = selectedChannel;
 
   renderMappings();
   updateLoopCountBadge();
