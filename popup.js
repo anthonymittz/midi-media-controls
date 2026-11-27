@@ -20,6 +20,8 @@ let activeLoopState = { state: "off", a: null, b: null };
 let currentPageKey = "";
 let loopFilter = "page"; // "page" | "all"
 let loopSearchQuery = "";
+let metroIsRunning = false;
+let tapTimestamps = [];
 
 const tabControlsBtn = document.getElementById("tab-controls");
 const tabLoopsBtn = document.getElementById("tab-loops");
@@ -47,6 +49,14 @@ const requestMidiBtn = document.getElementById("request-midi-btn");
 const requestMidiBtnText = requestMidiBtn.querySelector("span");
 const skipSecondsInput = document.getElementById("skip-seconds");
 const logMidiToggle = document.getElementById("log-midi-toggle");
+
+const metroToggleBtn = document.getElementById("metro-toggle-btn");
+const metroBpmInput = document.getElementById("metro-bpm");
+const metroTapBtn = document.getElementById("metro-tap-btn");
+const metroPolyAInput = document.getElementById("metro-poly-a");
+const metroPolyBInput = document.getElementById("metro-poly-b");
+const metroToggleLabel = metroToggleBtn.querySelector("span");
+const metroVolInput = document.getElementById("metro-vol");
 
 function normalizePageUrl(rawUrl) {
   if (!rawUrl) return "";
@@ -629,6 +639,119 @@ document.getElementById("reset-mappings").addEventListener("click", () => {
   saveAndPushMappings();
 });
 
+function getMetroConfigFromInputs() {
+  const bpm = Math.max(20, Math.min(300, parseInt(metroBpmInput.value, 10) || 120));
+  const beatsA = Math.max(1, Math.min(32, parseInt(metroPolyAInput.value, 10) || 4));
+  const beatsB = Math.max(1, Math.min(32, parseInt(metroPolyBInput.value, 10) || 4));
+  const rawVol = parseInt(metroVolInput.value, 10);
+  const volPct = Number.isNaN(rawVol) ? 80 : Math.max(0, Math.min(100, rawVol));
+
+  metroBpmInput.value = bpm;
+  metroPolyAInput.value = beatsA;
+  metroPolyBInput.value = beatsB;
+  metroVolInput.value = volPct;
+  updateMetroVolTooltip();
+
+  return { bpm, beatsA, beatsB, volume: volPct / 100 };
+}
+
+function updateMetroButtonUI(running) {
+  metroIsRunning = Boolean(running);
+  if (metroToggleLabel) {
+    metroToggleLabel.textContent = metroIsRunning ? "Stop" : "Start";
+  }
+  metroToggleBtn.classList.toggle("running", metroIsRunning);
+}
+
+async function saveAndSyncMetronome() {
+  const config = getMetroConfigFromInputs();
+  await browser.storage.local.set({ metroConfig: config });
+  const res = await browser.runtime.sendMessage({ type: "METRO_UPDATE", config });
+  if (res) updateMetroButtonUI(res.running);
+}
+
+function updateMetroVolTooltip() {
+  const pct = Math.max(0, Math.min(100, parseInt(metroVolInput.value, 10) || 0));
+  metroVolInput.title = `Metronome Volume: ${pct}% (Drag or Scroll)`;
+}
+
+metroVolInput.addEventListener("input", async () => {
+  updateMetroVolTooltip();
+  await saveAndSyncMetronome();
+});
+
+metroVolInput.addEventListener("wheel", async (e) => {
+  e.preventDefault();
+  const current = parseInt(metroVolInput.value, 10) || 0;
+  const step = e.shiftKey ? 1 : 5;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  metroVolInput.value = Math.max(0, Math.min(100, current + dir * step));
+  updateMetroVolTooltip();
+  await saveAndSyncMetronome();
+}, { passive: false });
+
+metroToggleBtn.addEventListener("click", async () => {
+  const config = getMetroConfigFromInputs();
+  await browser.storage.local.set({ metroConfig: config });
+
+  if (metroIsRunning) {
+    const res = await browser.runtime.sendMessage({ type: "METRO_STOP" });
+    updateMetroButtonUI(res?.running ?? false);
+  } else {
+    const res = await browser.runtime.sendMessage({ type: "METRO_START", config });
+    updateMetroButtonUI(res?.running ?? true);
+  }
+});
+
+// BPM scroll wheel: +/- 1, Shift+Scroll: +/- 10
+metroBpmInput.addEventListener("wheel", async (e) => {
+  e.preventDefault();
+  const current = parseInt(metroBpmInput.value, 10) || 120;
+  const step = e.shiftKey ? 10 : 1;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  metroBpmInput.value = Math.max(20, Math.min(300, current + dir * step));
+  await saveAndSyncMetronome();
+}, { passive: false });
+
+// Polyrhythm inputs scroll wheel: +/- 1
+[metroPolyAInput, metroPolyBInput].forEach((input) => {
+  input.addEventListener("wheel", async (e) => {
+    e.preventDefault();
+    const current = parseInt(input.value, 10) || 4;
+    const dir = e.deltaY < 0 ? 1 : -1;
+    input.value = Math.max(1, Math.min(32, current + dir));
+    await saveAndSyncMetronome();
+  }, { passive: false });
+});
+
+[metroBpmInput, metroPolyAInput, metroPolyBInput].forEach((input) => {
+  input.addEventListener("change", saveAndSyncMetronome);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+  });
+});
+
+// Tap Tempo button
+metroTapBtn.addEventListener("click", async () => {
+  const now = performance.now();
+  if (tapTimestamps.length > 0 && now - tapTimestamps.at(-1) > 2500) {
+    tapTimestamps = [];
+  }
+  tapTimestamps.push(now);
+  if (tapTimestamps.length > 5) tapTimestamps.shift();
+
+  if (tapTimestamps.length >= 2) {
+    let totalInterval = 0;
+    for (let i = 1; i < tapTimestamps.length; i++) {
+      totalInterval += tapTimestamps.at(i) - tapTimestamps.at(i - 1);
+    }
+    const avgMs = totalInterval / (tapTimestamps.length - 1);
+    const tappedBpm = Math.round(60000 / avgMs);
+    metroBpmInput.value = Math.max(20, Math.min(300, tappedBpm));
+    await saveAndSyncMetronome();
+  }
+});
+
 async function loadInitialState() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   currentPageKey = normalizePageUrl(tab?.url || "");
@@ -652,6 +775,23 @@ async function loadInitialState() {
       mappings: { ...DEFAULT_MAPPINGS, ...stored.midiMappings }
     };
   }
+
+  if (stored.metroConfig) {
+    metroBpmInput.value = stored.metroConfig.bpm || 120;
+    metroPolyAInput.value = stored.metroConfig.beatsA || 4;
+    metroPolyBInput.value = stored.metroConfig.beatsB || 4;
+    if (typeof stored.metroConfig.volume === "number") {
+      metroVolInput.value = Math.round(stored.metroConfig.volume * 100);
+    }
+    updateMetroVolTooltip();
+  }
+
+  try {
+    const metroStatus = await browser.runtime.sendMessage({ type: "METRO_STATUS" });
+    if (metroStatus) {
+      updateMetroButtonUI(metroStatus.running);
+    }
+  } catch { }
 
   selectedDeviceName = stored.selectedDeviceName || "";
   const initialProfile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];

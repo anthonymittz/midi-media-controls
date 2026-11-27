@@ -88,6 +88,31 @@
       <label for="skip-seconds">Rewind / Forward (sec):</label>
       <input type="number" id="skip-seconds" min="1" max="600" step="1" value="5">
     </div>
+
+    <div class="metro-section">
+      <button id="metro-toggle-btn" class="metro-btn" title="Start / Stop Metronome">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <polygon points="5,2 11,2 13.5,14 2.5,14"/>
+          <line x1="8" y1="11.5" x2="12.5" y2="4.5"/>
+          <circle cx="8" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>Start</span>
+      </button>
+
+      <div class="metro-group">
+        <input type="number" id="metro-bpm" class="metro-num" min="20" max="300" step="1" value="120" title="BPM (Scroll: ±1 | Shift+Scroll: ±10)">
+        <button id="metro-tap-btn" class="metro-btn" title="Tap tempo">Tap</button>
+      </div>
+
+      <input type="range" id="metro-vol" class="metro-fader" min="0" max="100" step="1" value="80" title="Metronome Volume: 80% (Drag or Scroll)">
+
+      <div class="metro-group" title="Polyrhythm ratio (e.g. 7 / 8)">
+        <input type="number" id="metro-poly-a" class="metro-num metro-poly-num" min="1" max="32" step="1" value="4" title="Primary beats per bar (Scroll: ±1)">
+        <span>/</span>
+        <input type="number" id="metro-poly-b" class="metro-num metro-poly-num" min="1" max="32" step="1" value="4" title="Polyrhythm subdivision (Scroll: ±1)">
+      </div>
+    </div>
+
   </div>
   <div id="view-loops" style="display: none;">
     <div class="loops-toolbar">
@@ -140,107 +165,107 @@
     </div>
 
     <label class="field-label">MIDI Button Mappings:</label>
-      <div id="midi-mappings">
-        <div class="map-row" data-action="rewind">
-          <span class="map-label">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <polygon points="8,3 1,8 8,13"/>
-              <polygon points="15,3 8,8 15,13"/>
-            </svg>
-            <span>Rewind</span>
-          </span>
-          <span class="map-value" id="val-rewind">CC #43 (127)</span>
-          <button class="learn-btn" data-learn="rewind" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+    <div id="midi-mappings">
+      <div class="map-row" data-action="rewind">
+        <span class="map-label">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <polygon points="8,3 1,8 8,13"/>
+            <polygon points="15,3 8,8 15,13"/>
+          </svg>
+          <span>Rewind</span>
+        </span>
+        <span class="map-value" id="val-rewind">CC #43 (127)</span>
+        <button class="learn-btn" data-learn="rewind" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
 
-        <div class="map-row" data-action="play">
-          <span class="map-label">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <polygon points="3,2.5 14,8 3,13.5"/>
-            </svg>
-            <span>Play</span>
-          </span>
-          <span class="map-value" id="val-play">CC #41 (127)</span>
-          <button class="learn-btn" data-learn="play" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+      <div class="map-row" data-action="play">
+        <span class="map-label">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <polygon points="3,2.5 14,8 3,13.5"/>
+          </svg>
+          <span>Play</span>
+        </span>
+        <span class="map-value" id="val-play">CC #41 (127)</span>
+        <button class="learn-btn" data-learn="play" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
 
-        <div class="map-row" data-action="pause">
-          <span class="map-label">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <rect x="3" y="2.5" width="3.5" height="11"/>
-              <rect x="9.5" y="2.5" width="3.5" height="11"/>
-            </svg>
-            <span>Pause</span>
-          </span>
-          <span class="map-value" id="val-pause">CC #42 (127)</span>
-          <button class="learn-btn" data-learn="pause" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+      <div class="map-row" data-action="pause">
+        <span class="map-label">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="3" y="2.5" width="3.5" height="11"/>
+            <rect x="9.5" y="2.5" width="3.5" height="11"/>
+          </svg>
+          <span>Pause</span>
+        </span>
+        <span class="map-value" id="val-pause">CC #42 (127)</span>
+        <button class="learn-btn" data-learn="pause" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
 
-        <div class="map-row" data-action="forward">
-          <span class="map-label">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <polygon points="1,3 8,8 1,13"/>
-              <polygon points="8,3 15,8 8,13"/>
-            </svg>
-            <span>Forward</span>
-          </span>
-          <span class="map-value" id="val-forward">CC #44 (127)</span>
-          <button class="learn-btn" data-learn="forward" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+      <div class="map-row" data-action="forward">
+        <span class="map-label">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <polygon points="1,3 8,8 1,13"/>
+            <polygon points="8,3 15,8 8,13"/>
+          </svg>
+          <span>Forward</span>
+        </span>
+        <span class="map-value" id="val-forward">CC #44 (127)</span>
+        <button class="learn-btn" data-learn="forward" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
 
-        <div class="map-row" data-action="loop">
-          <span class="map-label">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-              <polyline points="11,4 2,4 2,12 14,12 14,7"/>
-              <polygon points="10.5,1.8 14.5,4 10.5,6.2" fill="currentColor" stroke="none"/>
-            </svg>
-            <span>Loop</span>
-          </span>
-          <span class="map-value" id="val-loop">CC #45 (127)</span>
-          <button class="learn-btn" data-learn="loop" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+      <div class="map-row" data-action="loop">
+        <span class="map-label">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+            <polyline points="11,4 2,4 2,12 14,12 14,7"/>
+            <polygon points="10.5,1.8 14.5,4 10.5,6.2" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>Loop</span>
+        </span>
+        <span class="map-value" id="val-loop">CC #45 (127)</span>
+        <button class="learn-btn" data-learn="loop" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
 
-        <div class="map-row" data-action="hold-play">
-          <span class="map-label" title="Press (127): Play loop or from current position; Release (0): Pause & return to start">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <rect x="2" y="2.5" width="2" height="11"/>
-              <polygon points="6,2.5 14.5,8 6,13.5"/>
-            </svg>
-            <span>Hold Play</span>
-          </span>
-          <span class="map-value" id="val-hold-play">CC #46 (127)</span>
-          <button class="learn-btn" data-learn="hold-play" title="Press to learn">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.5"/>
-              <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </div>
+      <div class="map-row" data-action="hold-play">
+        <span class="map-label" title="Press (127): Play loop or from current position; Release (0): Pause & return to start">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2.5" width="2" height="11"/>
+            <polygon points="6,2.5 14.5,8 6,13.5"/>
+          </svg>
+          <span>Hold Play</span>
+        </span>
+        <span class="map-value" id="val-hold-play">CC #46 (127)</span>
+        <button class="learn-btn" data-learn="hold-play" title="Press to learn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <label class="checkbox-row">
