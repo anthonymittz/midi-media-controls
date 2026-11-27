@@ -16,6 +16,8 @@
   let selectedDeviceId = "";
   let expectedChannel = "any"; // "any" or "1".."16"
   let isLearning = false;
+  let activeSeekTimer = null;
+  let activeSeekDirection = null; // "rewind" | "forward" | null
   let deviceDisconnected = false;
   let skipSeconds = 5;
   let logMidi = false;
@@ -95,6 +97,28 @@
     });
   }
 
+  function startContinuousSeek(direction) {
+    executeMediaAction(direction);
+
+    if (activeSeekDirection === direction && activeSeekTimer) return;
+    stopContinuousSeek();
+
+    activeSeekDirection = direction;
+    activeSeekTimer = setTimeout(() => {
+      activeSeekTimer = setInterval(() => {
+        executeMediaAction(direction);
+      }, 120);
+    }, 250);
+  }
+
+  function stopContinuousSeek(direction) {
+    if (direction && activeSeekDirection !== direction) return;
+    clearTimeout(activeSeekTimer);
+    clearInterval(activeSeekTimer);
+    activeSeekTimer = null;
+    activeSeekDirection = null;
+  }
+
   function handleMIDIMessage(event) {
     const [status, data1, data2 = 0] = event.data;
     if (status >= 0xF8) return;
@@ -142,13 +166,28 @@
           } else if ((typeNibble === 0x80 || (typeNibble === 0x90 && data2 === 0)) && data1 === binding.data1) {
             executeMediaAction("hold-play-release");
           }
-        } else {
-          if (typeNibble === bindingType && data1 === binding.data1) {
-            if (data2 === binding.data2 && data2 > 0) {
-              executeMediaAction("hold-play-start");
-            } else if (data2 === 0) {
-              executeMediaAction("hold-play-release");
-            }
+        } else if (typeNibble === bindingType && data1 === binding.data1) {
+          if (data2 === binding.data2 && data2 > 0) {
+            executeMediaAction("hold-play-start");
+          } else if (data2 === 0) {
+            executeMediaAction("hold-play-release");
+          }
+        }
+        continue;
+      }
+
+      if (action === "rewind" || action === "forward") {
+        if (bindingType === 0x90) {
+          if (typeNibble === 0x90 && data1 === binding.data1 && data2 > 0) {
+            startContinuousSeek(action);
+          } else if ((typeNibble === 0x80 || (typeNibble === 0x90 && data2 === 0)) && data1 === binding.data1) {
+            stopContinuousSeek(action);
+          }
+        } else if (typeNibble === bindingType && data1 === binding.data1) {
+          if (data2 === binding.data2 && data2 > 0) {
+            startContinuousSeek(action);
+          } else if (data2 === 0) {
+            stopContinuousSeek(action);
           }
         }
         continue;
