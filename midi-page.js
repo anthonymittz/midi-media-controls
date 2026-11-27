@@ -13,27 +13,28 @@
   let midiAccess = null;
   let selectedDeviceId = "";
   let isLearning = false;
+  let skipSeconds = 5;
+  let logMidi = false;
 
   function executeMediaAction(cmd) {
-    const mediaElements = document.querySelectorAll("video, audio");
-    console.log(`Executing MIDI action "${cmd}" on ${mediaElements.length} media element(s)`);
-    mediaElements.forEach((media) => {
+    document.querySelectorAll("video, audio").forEach((media) => {
       if (cmd === "play") media.play();
       else if (cmd === "pause") media.pause();
-      else if (cmd === "rewind") media.currentTime = Math.max(0, media.currentTime - 10);
-      else if (cmd === "forward") media.currentTime += 10;
+      else if (cmd === "rewind") media.currentTime = Math.max(0, media.currentTime - skipSeconds);
+      else if (cmd === "forward") media.currentTime += skipSeconds;
     });
   }
 
   function handleMIDIMessage(event) {
     const [status, data1, data2 = 0] = event.data;
-    if (status >= 0xF8) return; // Ignore clock / active sensing
+    if (status >= 0xF8) return;
 
-    console.log(
-      `MIDI RX: status=0x${status.toString(16)} data1=${data1} data2=${data2}`,
-      "Current mappings:",
-      midiMappings
-    );
+    if (logMidi) {
+      const typeNibble = status & 0xF0;
+      const ch = (status & 0x0F) + 1;
+      const label = typeNibble === 0xB0 ? `CC Ch${ch} #${data1}` : typeNibble === 0x90 ? `Note Ch${ch} #${data1}` : `0x${status.toString(16)} #${data1}`;
+      console.log(`[media-midi-controls] ${label} val=${data2}`);
+    }
 
     const typeNibble = status & 0xF0;
 
@@ -75,7 +76,13 @@
       }))
       : [];
     window.postMessage(
-      { source: "media-midi-page", type: "DEVICES_UPDATED", devices, selectedDeviceId },
+      {
+        source: "media-midi-page",
+        type: "DEVICES_UPDATED",
+        devices,
+        selectedDeviceId,
+        hasMidiAccess: Boolean(midiAccess)
+      },
       "*"
     );
   }
@@ -93,9 +100,6 @@
 
     for (const input of inputs) {
       input.onmidimessage = input.id === selectedDeviceId ? handleMIDIMessage : null;
-      if (input.id === selectedDeviceId) {
-        console.log(`Listening to MIDI device: ${input.name} (${input.id})`);
-      }
     }
     broadcastDevices();
   }
@@ -106,7 +110,7 @@
       bindSelectedInput();
       midiAccess.onstatechange = bindSelectedInput;
     } catch (err) {
-      console.warn("Web MIDI request failed:", err);
+      broadcastDevices();
     }
   }
 
@@ -123,6 +127,12 @@
       if (event.data.mappings && typeof event.data.mappings === "object") {
         midiMappings = event.data.mappings;
       }
+    } else if (event.data.type === "SET_SKIP_SECONDS") {
+      if (Number(event.data.skipSeconds) > 0) {
+        skipSeconds = Number(event.data.skipSeconds);
+      }
+    } else if (event.data.type === "SET_LOG_MIDI") {
+      logMidi = Boolean(event.data.logMidi);
     } else if (event.data.type === "START_LEARN") {
       isLearning = true;
     } else if (event.data.type === "CANCEL_LEARN") {

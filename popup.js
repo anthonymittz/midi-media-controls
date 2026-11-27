@@ -8,8 +8,8 @@ const DEFAULT_MAPPINGS = {
 let currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
 let learningAction = null;
 
-// Toolbar media buttons
-const buttons = ["rewind", "rewind-5", "play-pause", "forward-5", "forward", "mute"];
+// Toolbar media buttons (4 buttons)
+const buttons = ["rewind", "play-pause", "forward", "mute"];
 buttons.forEach((id) => {
   document.getElementById(id).addEventListener("click", () => {
     browser.runtime.sendMessage({ command: id });
@@ -17,6 +17,9 @@ buttons.forEach((id) => {
 });
 
 const midiSelect = document.getElementById("midi-select");
+const requestMidiBtn = document.getElementById("request-midi-btn");
+const skipSecondsInput = document.getElementById("skip-seconds");
+const logMidiToggle = document.getElementById("log-midi-toggle");
 
 async function sendToTab(tabId, message) {
   try {
@@ -59,6 +62,29 @@ async function saveAndPushMappings() {
   }
 }
 
+// Skip seconds input handler
+skipSecondsInput.addEventListener("change", async () => {
+  const val = Math.max(1, parseInt(skipSecondsInput.value, 10) || 5);
+  skipSecondsInput.value = val;
+  await browser.storage.local.set({ skipSeconds: val });
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab && tab.id) {
+    await sendToTab(tab.id, { type: "SET_SKIP_SECONDS", skipSeconds: val });
+  }
+});
+
+// Logger toggle handler
+logMidiToggle.addEventListener("change", async () => {
+  const enabled = logMidiToggle.checked;
+  await browser.storage.local.set({ logMidi: enabled });
+
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab && tab.id) {
+    await sendToTab(tab.id, { type: "SET_LOG_MIDI", logMidi: enabled });
+  }
+});
+
 // Learn button click handlers
 document.querySelectorAll(".learn-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
@@ -66,7 +92,6 @@ document.querySelectorAll(".learn-btn").forEach((btn) => {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id) return;
 
-    // Toggle off if already learning this action
     if (learningAction === action) {
       learningAction = null;
       btn.textContent = "Learn";
@@ -75,7 +100,6 @@ document.querySelectorAll(".learn-btn").forEach((btn) => {
       return;
     }
 
-    // Reset any other active Learn buttons
     document.querySelectorAll(".learn-btn").forEach((b) => {
       b.textContent = "Learn";
       b.classList.remove("listening");
@@ -110,11 +134,14 @@ document.getElementById("reset-mappings").addEventListener("click", () => {
 });
 
 async function loadInitialState() {
-  const stored = await browser.storage.local.get("midiMappings");
+  const stored = await browser.storage.local.get(["midiMappings", "skipSeconds", "logMidi"]);
   if (stored.midiMappings) {
     currentMappings = stored.midiMappings;
   }
   renderMappings();
+
+  skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
+  logMidiToggle.checked = Boolean(stored.logMidi);
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
@@ -123,8 +150,15 @@ async function loadInitialState() {
     const response = await sendToTab(tab.id, { type: "GET_MIDI_DEVICES" });
     midiSelect.innerHTML = "";
 
+    // Show "Request Page MIDI Access" only if MIDI access has NOT been granted yet
+    if (response && response.hasMidiAccess) {
+      requestMidiBtn.style.display = "none";
+    } else {
+      requestMidiBtn.style.display = "block";
+    }
+
     if (!response || !response.devices || response.devices.length === 0) {
-      midiSelect.innerHTML = '<option value="">No MIDI devices (click Request MIDI)</option>';
+      midiSelect.innerHTML = '<option value="">No MIDI devices found</option>';
       midiSelect.disabled = true;
       return;
     }
@@ -143,12 +177,13 @@ async function loadInitialState() {
       midiSelect.value = response.selectedDeviceId;
     }
   } catch (err) {
+    requestMidiBtn.style.display = "block";
     midiSelect.innerHTML = `<option value="">Error: ${err.message}</option>`;
     midiSelect.disabled = true;
   }
 }
 
-document.getElementById("request-midi-btn").addEventListener("click", async () => {
+requestMidiBtn.addEventListener("click", async () => {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
   await sendToTab(tab.id, { type: "SHOW_MIDI_PROMPT_BUTTON" });

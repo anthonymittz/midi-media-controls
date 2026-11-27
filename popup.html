@@ -20,29 +20,51 @@
     .controls {
       display: flex;
       justify-content: space-between;
-      gap: 4px;
-      margin-bottom: 12px;
+      gap: 6px;
+      margin-bottom: 10px;
     }
     button {
       flex: 1;
-      padding: 8px 2px;
+      padding: 8px 4px;
       cursor: pointer;
       background: #313244;
       color: #fff;
       border: 1px solid #45475a;
       border-radius: 6px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
     }
     button:hover {
       background: #45475a;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: #cdd6f4;
+    }
+    .setting-row input[type="number"] {
+      width: 64px;
+      padding: 4px 6px;
+      background: #313244;
+      color: #cdd6f4;
+      border: 1px solid #45475a;
+      border-radius: 6px;
+      font-size: 12px;
+      text-align: right;
+      outline: none;
+    }
+    .setting-row input[type="number"]:focus {
+      border-color: #89b4fa;
     }
     .midi-section {
       text-align: left;
       border-top: 1px solid #313244;
       padding-top: 10px;
     }
-    label {
+    label.field-label {
       display: block;
       font-size: 11px;
       color: #a6adc8;
@@ -95,9 +117,18 @@
       color: #11111b;
       border-color: #f38ba8;
     }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: #a6adc8;
+      cursor: pointer;
+    }
     .reset-btn {
       width: 100%;
-      margin-top: 6px;
+      margin-top: 8px;
       padding: 5px;
       font-size: 11px;
       color: #a6adc8;
@@ -107,22 +138,25 @@
 <body>
   <h3>media-midi-controls</h3>
   <div class="controls">
-    <button id="rewind" title="Rewind 10s">⏪</button>
-    <button id="rewind-5" title="Rewind 5s">-5s</button>
+    <button id="rewind" title="Rewind">⏪</button>
     <button id="play-pause" title="Play / Pause">⏯️</button>
-    <button id="forward-5" title="Forward 5s">+5s</button>
-    <button id="forward" title="Forward 10s">⏩</button>
+    <button id="forward" title="Forward">⏩</button>
     <button id="mute" title="Mute / Unmute">🔇</button>
   </div>
 
+  <div class="setting-row">
+    <label for="skip-seconds">Rewind / Forward (sec):</label>
+    <input type="number" id="skip-seconds" min="1" max="600" step="1" value="5">
+  </div>
+
   <div class="midi-section">
-    <button id="request-midi-btn" style="width: 100%; margin-bottom: 8px;">🎹 Request Page MIDI Access</button>
-    <label for="midi-select">MIDI Input Device:</label>
+    <button id="request-midi-btn" style="width: 100%; margin-bottom: 8px; display: none;">🎹 Request Page MIDI Access</button>
+    <label class="field-label" for="midi-select">MIDI Input Device:</label>
     <select id="midi-select">
       <option value="">Loading devices...</option>
     </select>
 
-    <label>MIDI Button Mappings:</label>
+    <label class="field-label">MIDI Button Mappings:</label>
     <div id="midi-mappings">
       <div class="map-row" data-action="rewind">
         <span class="map-label">Rewind</span>
@@ -145,6 +179,12 @@
         <button class="learn-btn" data-learn="forward">Learn</button>
       </div>
     </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="log-midi-toggle">
+      Log MIDI button presses to console
+    </label>
+
     <button id="reset-mappings" class="reset-btn">Reset to Default CC 41–44</button>
   </div>
 

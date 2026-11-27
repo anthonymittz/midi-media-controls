@@ -8,22 +8,37 @@ if (!window.__mediaMidiContentLoaded) {
 
   let latestDevices = [];
   let currentSelectedId = "";
+  let hasMidiAccess = false;
 
-  browser.storage.local.get(["selectedDeviceId", "midiMappings"]).then((stored) => {
-    if (stored.selectedDeviceId) {
-      currentSelectedId = stored.selectedDeviceId;
-      window.postMessage(
-        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
-        "*"
-      );
-    }
-    if (stored.midiMappings) {
-      window.postMessage(
-        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
-        "*"
-      );
-    }
-  });
+  browser.storage.local
+    .get(["selectedDeviceId", "midiMappings", "skipSeconds", "logMidi"])
+    .then((stored) => {
+      if (stored.selectedDeviceId) {
+        currentSelectedId = stored.selectedDeviceId;
+        window.postMessage(
+          { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+          "*"
+        );
+      }
+      if (stored.midiMappings) {
+        window.postMessage(
+          { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+          "*"
+        );
+      }
+      if (stored.skipSeconds) {
+        window.postMessage(
+          { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
+          "*"
+        );
+      }
+      if (typeof stored.logMidi === "boolean") {
+        window.postMessage(
+          { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: stored.logMidi },
+          "*"
+        );
+      }
+    });
 
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "media-midi-page") return;
@@ -31,6 +46,7 @@ if (!window.__mediaMidiContentLoaded) {
     if (event.data.type === "DEVICES_UPDATED") {
       latestDevices = event.data.devices;
       currentSelectedId = event.data.selectedDeviceId;
+      hasMidiAccess = Boolean(event.data.hasMidiAccess);
       browser.storage.local.set({ selectedDeviceId: currentSelectedId });
     } else if (event.data.type === "MIDI_LEARN_CAPTURED") {
       browser.runtime.sendMessage({
@@ -46,7 +62,7 @@ if (!window.__mediaMidiContentLoaded) {
         { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
         "*"
       );
-      sendResponse({ devices: latestDevices, selectedDeviceId: currentSelectedId });
+      sendResponse({ devices: latestDevices, selectedDeviceId: currentSelectedId, hasMidiAccess });
       return true;
     } else if (message.type === "SET_MIDI_DEVICE") {
       currentSelectedId = message.deviceId;
@@ -60,6 +76,20 @@ if (!window.__mediaMidiContentLoaded) {
     } else if (message.type === "SET_MIDI_MAPPINGS") {
       window.postMessage(
         { source: "media-midi-content", type: "SET_MAPPINGS", mappings: message.mappings },
+        "*"
+      );
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "SET_SKIP_SECONDS") {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: message.skipSeconds },
+        "*"
+      );
+      sendResponse({ ok: true });
+      return true;
+    } else if (message.type === "SET_LOG_MIDI") {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: message.logMidi },
         "*"
       );
       sendResponse({ ok: true });
