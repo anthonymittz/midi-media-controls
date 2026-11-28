@@ -679,9 +679,11 @@ async function saveAndPushMappings() {
   await saveActiveProfile();
   renderMappings();
 
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (tab && tab.id) {
-    await sendToTab(tab.id, { type: "SET_MIDI_MAPPINGS", mappings: currentMappings });
+  const tabs = await browser.tabs.query({});
+  for (const t of tabs) {
+    if (t.id && t.url && t.url.startsWith("http")) {
+      sendToTab(t.id, { type: "SET_MIDI_MAPPINGS", mappings: currentMappings }).catch(() => { });
+    }
   }
 }
 

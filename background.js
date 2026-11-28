@@ -215,6 +215,7 @@ function stopMetronome() {
 }
 
 let bgTapTimestamps = [];
+let lastMetroToggleAt = 0;
 
 async function handleMidiMetroAction(action) {
   const stored = await browser.storage.local.get("metroConfig");
@@ -223,6 +224,10 @@ async function handleMidiMetroAction(action) {
   }
 
   if (action === "metro-toggle") {
+    const now = performance.now();
+    if (now - lastMetroToggleAt < 300) return;
+    lastMetroToggleAt = now;
+
     if (metroRunning) {
       stopMetronome();
     } else {

@@ -106,6 +106,7 @@ if (!window.__mediaMidiContentLoaded) {
         binding: event.data.binding
       }).catch(() => { });
     } else if (event.data.type === "METRO_ACTION") {
+      if (document.hidden) return;
       browser.runtime.sendMessage({
         type: "MIDI_METRO_ACTION",
         action: event.data.action
