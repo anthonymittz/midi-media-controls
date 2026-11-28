@@ -268,7 +268,8 @@ async function handleMidiMetroAction(action) {
 
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.command) {
-    sendMediaCommand(message.command);
+    sendMediaCommand(message.command).then(() => sendResponse({ ok: true }));
+    return true;
   } else if (message.type === "METRO_START") {
     startMetronome(message.config).then(() => sendResponse({ running: true }));
     return true;

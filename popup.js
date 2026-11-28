@@ -564,7 +564,8 @@ buttons.forEach((id) => {
   document.getElementById(id).addEventListener("click", async () => {
     await browser.runtime.sendMessage({ command: id });
     if (id === "loop") {
-      setTimeout(refreshLoopStatus, 50);
+      await refreshLoopStatus();
+      setTimeout(refreshLoopStatus, 100);
     }
   });
 });
@@ -954,3 +955,9 @@ midiSelect.addEventListener("change", async (e) => {
 });
 
 loadInitialState();
+
+setInterval(() => {
+  if (document.visibilityState === "visible") {
+    refreshLoopStatus();
+  }
+}, 250);
