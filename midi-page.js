@@ -59,7 +59,9 @@
         });
       }
 
-      if (cmd === "play") {
+      if (cmd === "play-pause") {
+        media.paused ? media.play() : media.pause();
+      } else if (cmd === "play") {
         media.play();
       } else if (cmd === "pause") {
         media.pause();
@@ -163,9 +165,30 @@
       return;
     }
 
+    const playB = midiMappings.play;
+    const pauseB = midiMappings.pause;
+    const playPauseShared =
+      playB &&
+      pauseB &&
+      (playB.status & 0xF0) === (pauseB.status & 0xF0) &&
+      playB.data1 === pauseB.data1 &&
+      ((playB.status & 0xF0) === 0x90 || playB.data2 === pauseB.data2);
+
     for (const [action, binding] of Object.entries(midiMappings)) {
-      if (!binding || typeof binding.status !== "number") continue;
+      if (!binding || binding.unmapped || typeof binding.status !== "number") continue;
       const bindingType = binding.status & 0xF0;
+
+      if (playPauseShared && (action === "play" || action === "pause")) {
+        if (action === "pause") continue;
+        if (typeNibble === 0x90) {
+          if (bindingType === 0x90 && data1 === binding.data1 && data2 > 0) {
+            executeMediaAction("play-pause");
+          }
+        } else if (typeNibble === bindingType && data1 === binding.data1 && data2 === binding.data2) {
+          executeMediaAction("play-pause");
+        }
+        continue;
+      }
 
       if (action === "hold-play") {
         if (bindingType === 0x90) {
@@ -306,7 +329,6 @@
       broadcastDevices();
     }
   }
-
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "media-midi-content") return;
 
@@ -320,7 +342,7 @@
       expectedChannel = event.data.channel || "any";
     } else if (event.data.type === "SET_MAPPINGS") {
       if (event.data.mappings && typeof event.data.mappings === "object") {
-        midiMappings = { ...DEFAULT_MAPPINGS, ...event.data.mappings };
+        midiMappings = { ...event.data.mappings };
       }
     } else if (event.data.type === "SET_SKIP_SECONDS") {
       if (Number(event.data.skipSeconds) > 0) {

@@ -436,7 +436,6 @@ async function activateSavedLoop(loopItem) {
   await refreshLoopStatus();
   switchTab("controls");
 }
-
 function renderLoopsList() {
   updateLoopCountBadge();
   const baseLoops =
@@ -582,15 +581,36 @@ async function sendToTab(tabId, message) {
   }
 }
 
+function normalizeMappings(rawMappings) {
+  if (!rawMappings || typeof rawMappings !== "object") {
+    return JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
+  }
+  const clean = {};
+  Object.keys(DEFAULT_MAPPINGS).forEach((action) => {
+    const entry = rawMappings[action];
+    if (entry && typeof entry === "object" && typeof entry.status === "number") {
+      clean[action] = {
+        status: entry.status,
+        data1: Number(entry.data1) || 0,
+        data2: Number(entry.data2) || 0
+      };
+    } else {
+      clean[action] = { unmapped: true };
+    }
+  });
+  return clean;
+}
+
 function getActiveProfileKey() {
   return selectedDeviceName || "__default__";
 }
 
 async function saveActiveProfile() {
+  currentMappings = normalizeMappings(currentMappings);
   const key = getActiveProfileKey();
   deviceProfiles[key] = {
     channel: selectedChannel,
-    mappings: JSON.parse(JSON.stringify(currentMappings))
+    mappings: normalizeMappings(currentMappings)
   };
 
   await browser.storage.local.set({
@@ -607,7 +627,7 @@ async function applyProfileForDevice(deviceName) {
 
   if (profile) {
     selectedChannel = profile.channel || "any";
-    currentMappings = { ...DEFAULT_MAPPINGS, ...(profile.mappings || {}) };
+    currentMappings = normalizeMappings(profile.mappings);
   } else {
     selectedChannel = "any";
     currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
@@ -624,7 +644,7 @@ async function applyProfileForDevice(deviceName) {
 }
 
 function formatMidiBinding(binding) {
-  if (!binding) return "Unmapped";
+  if (!binding || binding.unmapped || typeof binding.status !== "number") return "Unmapped";
   const typeNibble = binding.status & 0xF0;
   const chLabel = selectedChannel === "any" ? "" : ` Ch${selectedChannel}`;
 
@@ -728,11 +748,10 @@ document.querySelectorAll(".unlearn-btn").forEach((btn) => {
       }
     }
 
-    currentMappings[action] = null;
+    currentMappings[action] = { unmapped: true };
     await saveAndPushMappings();
   });
 });
-
 
 browser.runtime.onMessage.addListener((message) => {
   if (message.type === "MIDI_LEARN_CAPTURED" && learningAction) {
@@ -795,12 +814,16 @@ async function loadInitialState() {
     "metroConfig"
   ]);
 
+  if (stored.activePopupTab) {
+    switchTab(stored.activePopupTab, false);
+  }
+
   if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
     deviceProfiles = stored.deviceProfiles;
   } else if (stored.midiMappings) {
     deviceProfiles["__default__"] = {
       channel: stored.midiChannel || "any",
-      mappings: { ...DEFAULT_MAPPINGS, ...stored.midiMappings }
+      mappings: normalizeMappings(stored.midiMappings)
     };
   }
 
@@ -808,9 +831,10 @@ async function loadInitialState() {
   const initialProfile = deviceProfiles[getActiveProfileKey()] || deviceProfiles["__default__"];
   if (initialProfile) {
     selectedChannel = initialProfile.channel || "any";
-    currentMappings = { ...DEFAULT_MAPPINGS, ...(initialProfile.mappings || {}) };
+    currentMappings = normalizeMappings(initialProfile.mappings);
   } else {
     selectedChannel = stored.midiChannel || "any";
+    currentMappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
   }
   midiChannelSelect.value = selectedChannel;
 
@@ -838,10 +862,6 @@ async function loadInitialState() {
   renderMappings();
   updateLoopCountBadge();
   await refreshLoopStatus();
-
-  if (stored.activePopupTab) {
-    switchTab(stored.activePopupTab, false);
-  }
 
   skipSecondsInput.value = Number(stored.skipSeconds) > 0 ? Number(stored.skipSeconds) : 5;
   logMidiToggle.checked = Boolean(stored.logMidi);
@@ -884,8 +904,13 @@ async function loadInitialState() {
     if (response.selectedDeviceId) {
       midiSelect.value = response.selectedDeviceId;
       const matched = response.devices.find((d) => d.id === response.selectedDeviceId);
-      if (matched && matched.name !== selectedDeviceName) {
-        await applyProfileForDevice(matched.name);
+      if (matched) {
+        if (!selectedDeviceName) {
+          selectedDeviceName = matched.name;
+          await saveActiveProfile();
+        } else if (matched.name !== selectedDeviceName) {
+          await applyProfileForDevice(matched.name);
+        }
       }
     }
   } catch (err) {

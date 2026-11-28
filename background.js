@@ -129,28 +129,40 @@ let metroConfig = {
 let nextCycleStartTime = 0;
 let scheduledUpToTime = 0;
 
-function playTick(time, startFreq, endFreq, gainPeak) {
-  if (!metroCtx || !metroMasterGain) return;
-  const osc = metroCtx.createOscillator();
+let beat1Buffer = null;
+let beat2Buffer = null;
+let beatPolyBuffer = null;
+
+async function fetchAndDecodeWav(filename) {
+  const res = await fetch(browser.runtime.getURL(filename));
+  const arr = await res.arrayBuffer();
+  return await metroCtx.decodeAudioData(arr);
+}
+
+async function loadMetronomeSamples() {
+  if (!metroCtx) return;
+  if (!beat1Buffer) beat1Buffer = await fetchAndDecodeWav("beat_1.wav");
+  if (!beat2Buffer) beat2Buffer = await fetchAndDecodeWav("beat_2.wav");
+  if (!beatPolyBuffer) beatPolyBuffer = await fetchAndDecodeWav("beat_poly.wav");
+}
+
+function playSample(time, buffer, gainScale = 1.0) {
+  if (!metroCtx || !metroMasterGain || !buffer) return;
+
+  const source = metroCtx.createBufferSource();
   const gain = metroCtx.createGain();
 
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(startFreq, time);
-  osc.frequency.exponentialRampToValueAtTime(endFreq, time + 0.014);
+  source.buffer = buffer;
+  gain.gain.setValueAtTime(gainScale, time);
 
-  gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.linearRampToValueAtTime(gainPeak, time + 0.0015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.024);
-
-  osc.connect(gain);
+  source.connect(gain);
   gain.connect(metroMasterGain);
 
-  osc.start(time);
-  osc.stop(time + 0.028);
+  source.start(time);
 }
 
 function scheduleMetronomeLookahead() {
-  if (!metroRunning || !metroCtx) return;
+  if (!metroRunning || !metroCtx || !beat1Buffer || !beat2Buffer || !beatPolyBuffer) return;
 
   const lookaheadSec = 0.12;
   const horizon = metroCtx.currentTime + lookaheadSec;
@@ -167,9 +179,9 @@ function scheduleMetronomeLookahead() {
       const t = nextCycleStartTime + i * beatDurA;
       if (t >= scheduledUpToTime - 0.0001) {
         if (i === 0) {
-          playTick(t, 1760, 880, Math.max(0.0001, 0.48 * volScale));
+          playSample(t, beat1Buffer, 1.0 * volScale);
         } else {
-          playTick(t, 1175, 587, Math.max(0.0001, 0.30 * volScale));
+          playSample(t, beat2Buffer, 0.9 * volScale);
         }
       }
     }
@@ -179,9 +191,9 @@ function scheduleMetronomeLookahead() {
         const t = nextCycleStartTime + j * beatDurB;
         if (t >= scheduledUpToTime - 0.0001) {
           if (j === 0) {
-            playTick(t, 1318, 659, Math.max(0.0001, 0.24 * volScale));
+            playSample(t, beatPolyBuffer, 0.65 * volScale);
           } else {
-            playTick(t, 880, 440, Math.max(0.0001, 0.22 * volScale));
+            playSample(t, beatPolyBuffer, 0.85 * volScale);
           }
         }
       }
@@ -191,6 +203,7 @@ function scheduleMetronomeLookahead() {
     nextCycleStartTime += cycleDuration;
   }
 }
+
 async function startMetronome(config) {
   if (config) {
     metroConfig = { ...metroConfig, ...config };
@@ -205,6 +218,7 @@ async function startMetronome(config) {
     ]);
   }
 
+  await loadMetronomeSamples();
   stopMetronome();
 
   metroMasterGain = metroCtx.createGain();
@@ -218,6 +232,7 @@ async function startMetronome(config) {
   scheduleMetronomeLookahead();
   metroTimer = setInterval(scheduleMetronomeLookahead, 25);
 }
+
 
 function stopMetronome() {
   metroRunning = false;
