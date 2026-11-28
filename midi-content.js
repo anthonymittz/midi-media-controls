@@ -12,6 +12,7 @@ if (!window.__mediaMidiContentLoaded) {
   let cachedProfiles = {};
   let hasMidiAccess = false;
   let deviceDisconnected = false;
+  let storedSnapshot = null;
 
   function applyStoredProfileForName(name) {
     const profile = cachedProfiles[name] || cachedProfiles["__default__"];
@@ -29,6 +30,52 @@ if (!window.__mediaMidiContentLoaded) {
     }
   }
 
+  function pushStoredSettingsToPage() {
+    if (!storedSnapshot) return;
+    const stored = storedSnapshot;
+
+    if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
+      cachedProfiles = stored.deviceProfiles;
+    }
+    if (stored.selectedDeviceName) {
+      currentSelectedName = stored.selectedDeviceName;
+    }
+    if (stored.selectedDeviceId) {
+      currentSelectedId = stored.selectedDeviceId;
+      window.postMessage(
+        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+        "*"
+      );
+    }
+
+    if (cachedProfiles[currentSelectedName] || cachedProfiles["__default__"]) {
+      applyStoredProfileForName(currentSelectedName);
+    } else {
+      if (stored.midiMappings) {
+        window.postMessage(
+          { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+          "*"
+        );
+      }
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
+        "*"
+      );
+    }
+
+    if (stored.skipSeconds) {
+      window.postMessage(
+        { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
+        "*"
+      );
+    }
+
+    window.postMessage(
+      { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: Boolean(stored.logMidi) },
+      "*"
+    );
+  }
+
   browser.storage.local
     .get([
       "selectedDeviceId",
@@ -40,52 +87,16 @@ if (!window.__mediaMidiContentLoaded) {
       "midiChannel"
     ])
     .then((stored) => {
-      if (stored.deviceProfiles && typeof stored.deviceProfiles === "object") {
-        cachedProfiles = stored.deviceProfiles;
-      }
-      if (stored.selectedDeviceName) {
-        currentSelectedName = stored.selectedDeviceName;
-      }
-      if (stored.selectedDeviceId) {
-        currentSelectedId = stored.selectedDeviceId;
-        window.postMessage(
-          { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
-          "*"
-        );
-      }
-
-      if (cachedProfiles[currentSelectedName] || cachedProfiles["__default__"]) {
-        applyStoredProfileForName(currentSelectedName);
-      } else {
-        if (stored.midiMappings) {
-          window.postMessage(
-            { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
-            "*"
-          );
-        }
-        window.postMessage(
-          { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
-          "*"
-        );
-      }
-
-      if (stored.skipSeconds) {
-        window.postMessage(
-          { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
-          "*"
-        );
-      }
-      const shouldLog = Boolean(stored.logMidi);
-      window.postMessage(
-        { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: shouldLog },
-        "*"
-      );
+      storedSnapshot = stored;
+      pushStoredSettingsToPage();
     });
 
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "media-midi-page") return;
 
-    if (event.data.type === "DEVICES_UPDATED") {
+    if (event.data.type === "MIDI_PAGE_READY") {
+      pushStoredSettingsToPage();
+    } else if (event.data.type === "DEVICES_UPDATED") {
       latestDevices = event.data.devices;
       currentSelectedId = event.data.selectedDeviceId;
       hasMidiAccess = Boolean(event.data.hasMidiAccess);

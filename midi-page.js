@@ -120,7 +120,6 @@
       }
     });
   }
-
   function handleMIDIMessage(event) {
     if (document.hidden) return;
 
@@ -164,6 +163,10 @@
     const playPauseShared =
       playB &&
       pauseB &&
+      !playB.unmapped &&
+      !pauseB.unmapped &&
+      typeof playB.status === "number" &&
+      typeof pauseB.status === "number" &&
       (playB.status & 0xF0) === (pauseB.status & 0xF0) &&
       playB.data1 === pauseB.data1 &&
       ((playB.status & 0xF0) === 0x90 || playB.data2 === pauseB.data2);
@@ -358,5 +361,6 @@
     }
   }
 
+  window.postMessage({ source: "media-midi-page", type: "MIDI_PAGE_READY" }, "*");
   autoConnectIfPermitted();
 })();
