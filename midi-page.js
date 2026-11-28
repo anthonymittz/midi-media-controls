@@ -105,6 +105,8 @@
   }
 
   function handleMIDIMessage(event) {
+    if (document.hidden) return;
+    
     const [status, data1, data2 = 0] = event.data;
     if (status >= 0xF8) return;
 
