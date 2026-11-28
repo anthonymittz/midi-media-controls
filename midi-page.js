@@ -109,13 +109,21 @@
         const startPos =
           loop.state === "looping" && loop.a !== null ? loop.a : media.currentTime;
         media.__midiHoldOrigin = startPos;
-        media.currentTime = startPos;
-        media.play();
+
+        if (Math.abs(media.currentTime - startPos) > 0.02) {
+          media.currentTime = startPos;
+        }
+        if (media.paused) {
+          media.play().catch(() => { });
+        }
       } else if (cmd === "hold-play-release") {
         if (typeof media.__midiHoldOrigin === "number") {
-          media.pause();
-          media.currentTime = media.__midiHoldOrigin;
+          const origin = media.__midiHoldOrigin;
           media.__midiHoldOrigin = null;
+          media.pause();
+          if (Math.abs(media.currentTime - origin) > 0.02) {
+            media.currentTime = origin;
+          }
         }
       }
     });
