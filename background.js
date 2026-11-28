@@ -93,7 +93,7 @@ let baseIconImage = null;
 
 function updateToolbarMetroBadge(running) {
   if (!browser.action) return;
-  const iconFile = running ? "icon-active.svg" : "icon.svg";
+  const iconFile = running ? "assets/icon-active.svg" : "assets/icon.svg";
   browser.action.setBadgeText({ text: "" });
   browser.action.setIcon({ path: { 16: iconFile, 32: iconFile, 48: iconFile } });
 }
@@ -123,9 +123,9 @@ async function fetchAndDecodeWav(filename) {
 
 async function loadMetronomeSamples() {
   if (!metroCtx) return;
-  if (!beat1Buffer) beat1Buffer = await fetchAndDecodeWav("beat_1.wav");
-  if (!beat2Buffer) beat2Buffer = await fetchAndDecodeWav("beat_2.wav");
-  if (!beatPolyBuffer) beatPolyBuffer = await fetchAndDecodeWav("beat_poly.wav");
+  if (!beat1Buffer) beat1Buffer = await fetchAndDecodeWav("assets/beat_1.wav");
+  if (!beat2Buffer) beat2Buffer = await fetchAndDecodeWav("assets/beat_2.wav");
+  if (!beatPolyBuffer) beatPolyBuffer = await fetchAndDecodeWav("assets/beat_poly.wav");
 }
 
 function playSample(time, buffer, gainScale = 1.0) {

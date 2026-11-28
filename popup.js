@@ -72,6 +72,17 @@ function normalizePageUrl(rawUrl) {
   }
 }
 
+function createSvgIcon(paths, attrs = { viewBox: "0 0 16 16", fill: "currentColor" }) {
+  const svg = document.createElementNS("http://w3.org", "svg");
+  Object.entries(attrs).forEach(([k, v]) => svg.setAttribute(k, v));
+  paths.forEach(([tag, tagAttrs]) => {
+    const el = document.createElementNS("http://w3.org", tag);
+    Object.entries(tagAttrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
+  });
+  return svg;
+}
+
 function formatTime(sec, includeMillis = false) {
   if (typeof sec !== "number" || Number.isNaN(sec)) return "0:00";
   const m = Math.floor(sec / 60);
@@ -458,7 +469,7 @@ function renderLoopsList() {
     ? baseLoops.filter((item) => (item.name || "").toLowerCase().includes(loopSearchQuery))
     : baseLoops;
 
-  loopsListEl.innerHTML = "";
+  loopsListEl.replaceChildren();
 
   if (visibleLoops.length === 0) {
     const empty = document.createElement("div");
@@ -516,13 +527,27 @@ function renderLoopsList() {
     const playBtn = document.createElement("button");
     playBtn.className = "icon-action-btn";
     playBtn.title = "Load & play this loop";
-    playBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><polygon points="3,2 14,8 3,14"/></svg>`;
+    playBtn.appendChild(createSvgIcon([["polygon", { points: "3,2 14,8 3,14" }]]));
     playBtn.addEventListener("click", () => activateSavedLoop(item));
 
     const delBtn = document.createElement("button");
     delBtn.className = "icon-action-btn";
     delBtn.title = "Delete loop";
-    delBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>`;
+    delBtn.appendChild(
+      createSvgIcon(
+        [
+          ["line", { x1: "4", y1: "4", x2: "12", y2: "12" }],
+          ["line", { x1: "12", y1: "4", x2: "4", y2: "12" }]
+        ],
+        {
+          viewBox: "0 0 16 16",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.6",
+          "stroke-linecap": "square"
+        }
+      )
+    );
     delBtn.addEventListener("click", async () => {
       savedLoops = savedLoops.filter((l) => l.id !== item.id);
       await persistSavedLoops();
@@ -884,11 +909,15 @@ async function loadInitialState() {
 
   try {
     const response = await sendToTab(tab.id, { type: "GET_MIDI_DEVICES" });
-    midiSelect.innerHTML = "";
+    midiSelect.replaceChildren();
 
     if (response && response.deviceDisconnected) {
       midiBtnMode = "reload";
-      requestMidiBtnText.innerHTML = "Device disconnected<br>refresh the page";
+      requestMidiBtnText.replaceChildren(
+        document.createTextNode("Device disconnected"),
+        document.createElement("br"),
+        document.createTextNode("refresh the page")
+      );
       requestMidiBtn.style.display = "block";
     } else if (response && response.hasMidiAccess) {
       midiBtnMode = "request";
@@ -900,13 +929,13 @@ async function loadInitialState() {
     }
 
     if (!response || !response.devices || response.devices.length === 0) {
-      midiSelect.innerHTML = '<option value="">No MIDI devices found</option>';
+      setSingleSelectOption(midiSelect, "", "No MIDI devices found");
       midiSelect.disabled = true;
       return;
     }
 
     midiSelect.disabled = false;
-    midiSelect.innerHTML = '<option value="none">None (Disabled)</option>';
+    setSingleSelectOption(midiSelect, "none", "None (Disabled)");
 
     response.devices.forEach((device) => {
       const option = document.createElement("option");
@@ -931,9 +960,16 @@ async function loadInitialState() {
     midiBtnMode = "request";
     requestMidiBtnText.textContent = "Request Page MIDI Access";
     requestMidiBtn.style.display = "block";
-    midiSelect.innerHTML = `<option value="">Error: ${err.message}</option>`;
+    setSingleSelectOption(midiSelect, "", `Error: ${ err.message }`)
     midiSelect.disabled = true;
   }
+}
+
+function setSingleSelectOption(selectEl, value, label) {
+  const opt = document.createElement("option");
+  opt.value = value;
+  opt.textContent = label;
+  selectEl.replaceChildren(opt);
 }
 
 requestMidiBtn.addEventListener("click", async () => {

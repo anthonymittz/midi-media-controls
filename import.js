@@ -9,7 +9,7 @@ const statusEl = document.getElementById("status");
 
 if (mode === "mappings") {
   titleEl.textContent = "Import MIDI Mappings JSON";
-  descEl.innerHTML = "Select an exported <code>media-midi-mappings-*.json</code> backup file.";
+  descEl.textContent = "Select an exported media-midi-mappings-*.json backup file.";
 }
 
 pickBtn.addEventListener("click", () => fileInput.click());

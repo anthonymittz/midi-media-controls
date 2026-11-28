@@ -26,21 +26,25 @@
     }
   ],
   "icons": {
-    "48": "icon.svg",
-    "96": "icon.svg"
+    "16": "assets/icon.svg",
+    "32": "assets/icon.svg",
+    "48": "assets/icon.svg"
   },
   "action": {
     "default_icon": {
-      "16": "icon.svg",
-      "32": "icon.svg",
-      "48": "icon.svg"
+      "16": "assets/icon.svg",
+      "32": "assets/icon.svg",
+      "48": "assets/icon.svg"
     },
     "default_popup": "popup.html",
     "default_title": "media-midi-controls"
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "mittz.7pbjq6@bumpmail.io"
+      "id": "midi-media-controls@anthonymittz.com",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   }
 }
