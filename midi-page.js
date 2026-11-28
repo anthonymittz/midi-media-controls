@@ -1,6 +1,6 @@
 (() => {
-  if (window.__mediaMidiPageLoaded) return;
-  window.__mediaMidiPageLoaded = true;
+  if (window.__mediaMidiBridgeLoaded) return;
+  window.__mediaMidiBridgeLoaded = true;
 
   const DEFAULT_MAPPINGS = {
     rewind: { status: 0xB0, data1: 43, data2: 127 },
@@ -318,7 +318,7 @@
     }
   }
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.data?.source !== "media-midi-content") return;
+    if (event.source !== window || event.data?.source !== "media-midi-bridge") return;
 
     if (event.data.type === "GET_DEVICES") {
       if (event.data.savedDeviceId) selectedDeviceId = event.data.savedDeviceId;

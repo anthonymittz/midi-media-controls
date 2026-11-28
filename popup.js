@@ -587,7 +587,7 @@ async function sendToTab(tabId, message) {
   } catch (err) {
     await browser.scripting.executeScript({
       target: { tabId },
-      files: ["midi-content.js"]
+      files: ["midi-bridge.js"]
     });
     return await browser.tabs.sendMessage(tabId, message);
   }

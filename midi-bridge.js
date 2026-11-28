@@ -1,5 +1,5 @@
-if (!window.__mediaMidiContentLoaded) {
-  window.__mediaMidiContentLoaded = true;
+if (!window.__mediaMidiBridgeLoaded) {
+  window.__mediaMidiBridgeLoaded = true;
 
   const script = document.createElement("script");
   script.src = browser.runtime.getURL("midi-page.js");
@@ -19,12 +19,12 @@ if (!window.__mediaMidiContentLoaded) {
     if (!profile) return;
 
     window.postMessage(
-      { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: profile.channel || "any" },
+      { source: "media-midi-bridge", type: "SET_MIDI_CHANNEL", channel: profile.channel || "any" },
       "*"
     );
     if (profile.mappings) {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: profile.mappings },
+        { source: "media-midi-bridge", type: "SET_MAPPINGS", mappings: profile.mappings },
         "*"
       );
     }
@@ -43,7 +43,7 @@ if (!window.__mediaMidiContentLoaded) {
     if (stored.selectedDeviceId) {
       currentSelectedId = stored.selectedDeviceId;
       window.postMessage(
-        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+        { source: "media-midi-bridge", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
         "*"
       );
     }
@@ -53,25 +53,25 @@ if (!window.__mediaMidiContentLoaded) {
     } else {
       if (stored.midiMappings) {
         window.postMessage(
-          { source: "media-midi-content", type: "SET_MAPPINGS", mappings: stored.midiMappings },
+          { source: "media-midi-bridge", type: "SET_MAPPINGS", mappings: stored.midiMappings },
           "*"
         );
       }
       window.postMessage(
-        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
+        { source: "media-midi-bridge", type: "SET_MIDI_CHANNEL", channel: stored.midiChannel || "any" },
         "*"
       );
     }
 
     if (stored.skipSeconds) {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
+        { source: "media-midi-bridge", type: "SET_SKIP_SECONDS", skipSeconds: Number(stored.skipSeconds) },
         "*"
       );
     }
 
     window.postMessage(
-      { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: Boolean(stored.logMidi) },
+      { source: "media-midi-bridge", type: "SET_LOG_MIDI", logMidi: Boolean(stored.logMidi) },
       "*"
     );
   }
@@ -127,7 +127,7 @@ if (!window.__mediaMidiContentLoaded) {
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "GET_MIDI_DEVICES") {
       window.postMessage(
-        { source: "media-midi-content", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
+        { source: "media-midi-bridge", type: "GET_DEVICES", savedDeviceId: currentSelectedId },
         "*"
       );
       sendResponse({
@@ -147,45 +147,45 @@ if (!window.__mediaMidiContentLoaded) {
         selectedDeviceName: currentSelectedName
       });
       window.postMessage(
-        { source: "media-midi-content", type: "SET_DEVICE", deviceId: currentSelectedId },
+        { source: "media-midi-bridge", type: "SET_DEVICE", deviceId: currentSelectedId },
         "*"
       );
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "SET_MIDI_CHANNEL") {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_MIDI_CHANNEL", channel: message.channel },
+        { source: "media-midi-bridge", type: "SET_MIDI_CHANNEL", channel: message.channel },
         "*"
       );
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "SET_MIDI_MAPPINGS") {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_MAPPINGS", mappings: message.mappings },
+        { source: "media-midi-bridge", type: "SET_MAPPINGS", mappings: message.mappings },
         "*"
       );
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "SET_SKIP_SECONDS") {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_SKIP_SECONDS", skipSeconds: message.skipSeconds },
+        { source: "media-midi-bridge", type: "SET_SKIP_SECONDS", skipSeconds: message.skipSeconds },
         "*"
       );
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "SET_LOG_MIDI") {
       window.postMessage(
-        { source: "media-midi-content", type: "SET_LOG_MIDI", logMidi: message.logMidi },
+        { source: "media-midi-bridge", type: "SET_LOG_MIDI", logMidi: message.logMidi },
         "*"
       );
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "START_MIDI_LEARN") {
-      window.postMessage({ source: "media-midi-content", type: "START_LEARN" }, "*");
+      window.postMessage({ source: "media-midi-bridge", type: "START_LEARN" }, "*");
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "CANCEL_MIDI_LEARN") {
-      window.postMessage({ source: "media-midi-content", type: "CANCEL_LEARN" }, "*");
+      window.postMessage({ source: "media-midi-bridge", type: "CANCEL_LEARN" }, "*");
       sendResponse({ ok: true });
       return true;
     } else if (message.type === "SHOW_MIDI_PROMPT_BUTTON") {
@@ -211,7 +211,7 @@ if (!window.__mediaMidiContentLoaded) {
       });
 
       btn.addEventListener("click", () => {
-        window.postMessage({ source: "media-midi-content", type: "REQUEST_MIDI" }, "*");
+        window.postMessage({ source: "media-midi-bridge", type: "REQUEST_MIDI" }, "*");
         btn.remove();
       });
 
