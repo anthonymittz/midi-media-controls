@@ -47,14 +47,31 @@
     document.querySelectorAll("video, audio").forEach((media) => {
       if (!media.__midiLoopAttached) {
         media.__midiLoopAttached = true;
-        media.addEventListener("timeupdate", () => {
+
+        const checkLoopBounds = () => {
           const current = getLoopState();
-          if (current.state === "looping" && current.a !== null && current.b !== null) {
-            if (media.currentTime >= current.b || media.currentTime < current.a - 0.5) {
+          if (
+            current.state === "looping" &&
+            current.a !== null &&
+            current.b !== null &&
+            !media.seeking
+          ) {
+            if (media.currentTime >= current.b - 0.015 || media.currentTime < current.a - 0.5) {
               media.currentTime = current.a;
+              if (media.paused) {
+                media.play().catch(() => { });
+              }
             }
           }
-        });
+        };
+
+        const watchLoopFrame = () => {
+          checkLoopBounds();
+          requestAnimationFrame(watchLoopFrame);
+        };
+
+        requestAnimationFrame(watchLoopFrame);
+        media.addEventListener("timeupdate", checkLoopBounds);
       }
 
       if (cmd === "play-pause") {
@@ -106,7 +123,7 @@
 
   function handleMIDIMessage(event) {
     if (document.hidden) return;
-    
+
     const [status, data1, data2 = 0] = event.data;
     if (status >= 0xF8) return;
 
