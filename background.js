@@ -71,51 +71,16 @@ async function sendMediaCommand(command) {
     args: [command, skipSec]
   });
 }
+
 let baseIconImage = null;
 
-async function updateToolbarMetroBadge(running) {
+function updateToolbarMetroBadge(running) {
   if (!browser.action) return;
-
+  const iconFile = running ? "icon-active.svg" : "icon.svg";
   browser.action.setBadgeText({ text: "" });
-
-  if (!running) {
-    browser.action.setIcon({ path: { 16: "icon.svg", 32: "icon.svg", 48: "icon.svg" } });
-    return;
-  }
-
-  try {
-    if (!baseIconImage) {
-      const resp = await fetch(browser.runtime.getURL("icon.svg"));
-      const blob = await resp.blob();
-      baseIconImage = await createImageBitmap(blob);
-    }
-
-    const size = 32;
-    const canvas = new OffscreenCanvas(size, size);
-    const ctx = canvas.getContext("2d");
-
-    ctx.drawImage(baseIconImage, 0, 0, size, size);
-
-    const radius = 3.5;
-    const cx = size - radius - 1.5;
-    const cy = size - radius - 1.5;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 1.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#1e1e1e";
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 0.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#a6e3a1";
-    ctx.fill();
-
-    const imageData = ctx.getImageData(0, 0, size, size);
-    browser.action.setIcon({ imageData: { 32: imageData } });
-  } catch {
-    // TODO
-  }
+  browser.action.setIcon({ path: { 16: iconFile, 32: iconFile, 48: iconFile } });
 }
+
 let metroCtx = null;
 let metroMasterGain = null;
 let metroTimer = null;
