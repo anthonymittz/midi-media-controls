@@ -29,6 +29,7 @@ const viewControls = document.getElementById("view-controls");
 const viewLoops = document.getElementById("view-loops");
 const viewMidi = document.getElementById("view-midi");
 const loopCountEl = document.getElementById("loop-count");
+const playPauseBtn = document.getElementById("play-pause");
 
 const loopBtn = document.getElementById("loop");
 const loopStatusEl = document.getElementById("loop-status");
@@ -131,6 +132,7 @@ async function switchTab(target, persist = true) {
 tabControlsBtn.addEventListener("click", () => switchTab("controls"));
 tabLoopsBtn.addEventListener("click", () => switchTab("loops"));
 tabMidiBtn.addEventListener("click", () => switchTab("midi"));
+
 async function refreshLoopStatus() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id) return;
@@ -139,15 +141,22 @@ async function refreshLoopStatus() {
     const [res] = await browser.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
+        let loop = { state: "off", a: null, b: null };
         try {
           const raw = document.documentElement.dataset.mediaMidiLoop;
-          return raw ? JSON.parse(raw) : { state: "off", a: null, b: null };
-        } catch {
-          return { state: "off", a: null, b: null };
-        }
+          if (raw) loop = JSON.parse(raw);
+        } catch { }
+
+        const isPlaying = Array.from(document.querySelectorAll("video, audio")).some(
+          (m) => !m.paused && !m.ended
+        );
+
+        return { loop, isPlaying };
       }
     });
-    activeLoopState = res?.result || { state: "off", a: null, b: null };
+
+    activeLoopState = res?.result?.loop || { state: "off", a: null, b: null };
+    playPauseBtn.classList.toggle("is-playing", Boolean(res?.result?.isPlaying));
 
     loopBtn.classList.remove("loop-a", "loop-active");
     const canSave = activeLoopState.state === "looping" && activeLoopState.a !== null && activeLoopState.b !== null;
@@ -175,12 +184,14 @@ async function refreshLoopStatus() {
     }
   } catch {
     activeLoopState = { state: "off", a: null, b: null };
+    playPauseBtn.classList.remove("is-playing");
     saveLoopBtn.disabled = true;
     saveLoopBtn2.disabled = true;
     loopEditorEl.style.display = "none";
     loopStatusEl.textContent = "Loop: Off";
   }
 }
+
 
 async function applyEditedLoopBounds() {
   if (activeLoopState.state !== "looping") return;

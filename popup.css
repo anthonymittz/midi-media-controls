@@ -98,6 +98,12 @@ button.loop-active {
   border-color: #a6e3a1;
 }
 
+button.is-playing {
+  background: #3d3d3d;
+  border-color: #888888;
+  color: #ffffff;
+}
+
 .loop-bar {
   display: flex;
   align-items: center;
